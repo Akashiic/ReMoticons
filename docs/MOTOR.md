@@ -66,8 +66,7 @@ animation.remoticons.carry@wait      (opcional) o que quem começou faz enquanto
 ```
 
 * Todos os papéis são feitos **na mesma cena do Blockbench**, com o mesmo ponto zero: o `root` de cada papel diz onde
-  aquele jogador fica em relação a quem começou (no exemplo do colo, quem é carregado tem o `root` 15 px acima e
-  10 px à frente, deitado de lado). O servidor põe cada jogador nesse lugar e virado para esse lado.
+  aquele jogador fica em relação a quem começou. O servidor põe cada jogador nesse lugar e virado para esse lado.
 * Como funciona no jogo: quem começa escolhe o emote na roda e **fica parado esperando**. Sobre ele aparece um
   **botão "Segure para entrar"** (tecla **G**, muda em Controles), que só aparece para quem **mira nele** de perto
   (até 4,5 blocos). Segurar o G por 1 segundo pede para entrar; o servidor confere (distância, papel livre, espaço no
@@ -76,6 +75,32 @@ animation.remoticons.carry@wait      (opcional) o que quem começou faz enquanto
   mudar de mundo, ou se ninguém entrar em 60 segundos (`waitSeconds`).
 * Enquanto está numa interação (ou esperando), o jogador não anda: as teclas de movimento ficam presas. Num emote solo,
   andar, pular ou agachar para o emote.
+
+### Carregar no colo (`"carry": true`)
+
+Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, quando o `.emote.json` diz:
+
+```json
+{"name": "Carregar no colo", "carry": true}
+```
+
+* O primeiro papel carrega, o segundo é carregado. Quem entra (G) **monta** em quem começou, como num cavalo: o
+  servidor faz o `mountEntity`, então a posição, a câmera e a sincronia com os outros jogadores são as do vanilla.
+* **Quem carrega anda, pula e corre** com o emote ligado (as teclas não ficam presas, ao contrário das outras
+  interações). Quem é carregado **desce com Shift**; quem carrega para o emote com Shift. Nos dois casos o carregado é
+  posto no chão **à frente** de quem carregava, virado para ele (ou nos pés dele, se não houver espaço).
+* Acaba também se um dos dois morrer, sair, mudar de mundo, ou se o carregado deixar de estar montado.
+* Só pode carregar quem está livre (vivo, sem montar nada, sem dormir); quem entra para o emote solo que fazia.
+* **No modelo do 3D Futura Engine** (3D Futura Engine com API 9 ou mais nova): quem carrega toca `carryon:player` e quem
+  é carregado toca `carryon:princess`, as mesmas animações que o YSM 1.20 toca com o Carry On. Os modelos que trazem
+  essas animações usam as suas; os outros usam as do modelo padrão (CC0). O carregado é desenhado no colo pelo
+  3D Futura Engine (`CARRY_ON_RIDER`: 0,4 acima e 0,4 à frente dos pés de quem carrega, no giro do corpo dele).
+* **No corpo vanilla**: tocam os quadros do próprio arquivo (`@carrier` com os braços para frente, `@carried` deitado
+  de lado com o `root`). O exemplo é `emotes-exemplo/duplas/colo.animation.json`.
+* **Câmera de quem é carregado:** os olhos ficam 1,35 bloco acima dos pés de quem carrega e 0,4 à frente, então em
+  primeira pessoa ele olha para frente por cima dos braços de quem carrega (sem isso a câmera ficava dentro da cabeça
+  dele). Feito no cliente pelo `EntityMountedOffsetMixin` (altura e posição do montado só quando é um carregar).
+* **Protocolo 2:** o catálogo leva o `carry`, então cliente e servidor precisam ser atualizados juntos.
 
 ## Os dois corpos
 
@@ -116,9 +141,15 @@ modelo padrão do 3D Futura Engine (`builtin:default`), no Steve e na Alex do 3D
 (`builtin:misc/2_steve`, `builtin:misc/1_alex`) e num modelo do servidor (`gojosensei`, 90 ossos). E o
 `/remoticons reload` com o servidor ligado: o emote trocado foi baixado de novo pelo cliente.
 
+Visto com **dois clientes de desenvolvimento** num mundo aberto em LAN (2026-12-19), o carregar no colo no corpo
+vanilla e no modelo padrão do 3D Futura Engine: a espera, o G de quem entra, a montaria, quem carrega andando com o
+emote, a câmera em primeira pessoa de quem é carregado, o Shift de quem é carregado (desce à frente) e o fim do emote
+de quem carregava. O Steve e a Alex do 3D Futura Engine no colo foram vistos no harness dele (sem flutuar).
+
 **A conferir no jogo:**
 
-* dois jogadores de verdade num servidor dedicado (o pedido de entrar, o encaixe, a sincronia, o Shift);
-* o colo com modelos do 3D Futura Engine de tamanhos diferentes;
+* dois jogadores de verdade num servidor dedicado (o pedido de entrar, o encaixe, a sincronia, o Shift), e o
+  carregar no TEOF (outros mods que mexem em montaria, como o próprio Carry On se houver);
+* o colo com modelos do 3D Futura Engine de tamanhos diferentes, e o Steve e a Alex carregados em jogo;
 * cliente sem o mod num servidor com ele, e o contrário (deveria entrar nos dois casos);
 * emotes grandes e muitos jogadores baixando ao mesmo tempo.

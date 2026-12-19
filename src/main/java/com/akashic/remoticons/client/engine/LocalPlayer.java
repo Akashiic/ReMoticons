@@ -17,7 +17,8 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 /**
  * The local player's own emote. A solo emote ends as soon as he walks, jumps or sneaks (he asks the server, and lets
  * go of the pose at once). In an interaction, or waiting for one, he is held: the movement keys do nothing, and
- * Sneak leaves (it ends the interaction for all).
+ * Sneak leaves (it ends the interaction for all). In a carry under way nobody is held: the carrier walks with the
+ * other in his arms, the one carried rides; Sneak ends it for either.
  *
  * <p>
  * Held the way Kunftig holds a player at a ship's helm ({@code MoveKeys}), because the modpack's mods replace
@@ -96,11 +97,12 @@ public final class LocalPlayer {
         boolean sneak = down(s.keyBindSneak);
         boolean walk = false;
         for (KeyBinding b : moving(s)) walk |= down(b);
+        boolean free = !p.held(def) && !p.walks(def);
         if (!armed) {
-            armed = !sneak && (p.held(def) || !walk);
+            armed = !sneak && (!free || !walk);
             return;
         }
-        if (sneak || (!p.held(def) && walk)) ClientEngine.INSTANCE.stopMine();
+        if (sneak || (free && walk)) ClientEngine.INSTANCE.stopMine();
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

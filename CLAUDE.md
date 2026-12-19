@@ -16,7 +16,13 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   `Placement`. `server/`: `ServerEngine`, `ServerConfig` (`config/remoticons-server.cfg`), `EmoteCommand`
   (`/remoticons reload|list`). `client/engine/`: `ClientEngine` (catalog, cache, plays), `EmoteRender` (the `root`
   around the player's draw), `LocalPlayer` (holds the keys in an interaction), `JoinPrompt` (the hold-G button over a
-  waiting player). Either side may lack the mod (`@NetworkCheckHandler`).
+  waiting player), `Carry` (the carry emote on the client). Either side may lack the mod (`@NetworkCheckHandler`).
+* **The carry emote** (`"carry": true` in the `.emote.json`, two roles; like Carry On's player carry): the one who
+  joins is mounted on the starter by the server (`Sessions` `Effects.mount`/`dismount`), the carrier walks freely,
+  Shift gets the rider down in front of him. With futura3d API 9 both play `carryon:player`/`carryon:princess`
+  (`FuturaBridge.setCarryOn`) and the keyframes are skipped; vanilla plays the file's keyframes. The rider's height and
+  place come from `mixin/.../EntityMountedOffsetMixin` (eyes 1.35 over the carrier's feet, 0.4 ahead). `Wire.PROTOCOL`
+  is 2 (the catalog carries the flag).
 * `mixin/` (UniMixins, client): `ModelBipedEmoteMixin` poses the vanilla biped through `body/BipedSolver`. Vanilla never
   resets the head's, body's and arms' rotation points and one model draws every player, so the mixin puts back the
   points it moved at the start of the next `setRotationAngles` (without that, a bent body turned again every frame).

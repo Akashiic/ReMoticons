@@ -35,6 +35,15 @@ public final class Placement {
         return wrap(yaw + rootYawDegrees);
     }
 
+    /**
+     * The point {@code blocks} ahead of {@code (x, z)} for something facing {@code yaw} (Minecraft's: 0 faces +z, 90
+     * faces -x), as {@code {x, z}}.
+     */
+    public static double[] ahead(double x, double z, float yaw, double blocks) {
+        double r = Math.toRadians(yaw);
+        return new double[] { x - Math.sin(r) * blocks, z + Math.cos(r) * blocks };
+    }
+
     /** An angle in degrees between -180 and 180. */
     public static float wrap(float degrees) {
         float d = degrees % 360;

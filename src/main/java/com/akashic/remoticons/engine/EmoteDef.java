@@ -17,6 +17,12 @@ import java.util.Map;
  * {@code animation.remoticons.carry@carrier} and {@code animation.remoticons.carry@carried} are the two roles of
  * {@code carry}, in file order (the first is the one who starts it); {@code animation.remoticons.carry@wait} is its
  * wait. The id is the part after the last dot, so {@code animation.player.wave} is {@code wave} too.
+ *
+ * <p>
+ * A <b>carry</b> emote ({@link #carry()}, {@code "carry": true} in its {@code .emote.json}) is an interaction of two
+ * where the second rides the first, as with the mod Carry On: the one who carries walks freely with the other in his
+ * arms, and the one carried is drawn where the carrier's arms are. On a YSM model they play the model's own
+ * {@code carryon:player} and {@code carryon:princess}.
  */
 public final class EmoteDef {
 
@@ -26,11 +32,42 @@ public final class EmoteDef {
     private final String id;
     private final Map<String, Animation> roles;
     private final Animation waiting;
+    private final boolean carry;
 
     EmoteDef(String id, Map<String, Animation> roles, Animation waiting) {
+        this(id, Collections.unmodifiableMap(new LinkedHashMap<>(roles)), waiting, false);
+    }
+
+    private EmoteDef(String id, Map<String, Animation> roles, Animation waiting, boolean carry) {
         this.id = id;
-        this.roles = Collections.unmodifiableMap(new LinkedHashMap<>(roles));
+        this.roles = roles;
         this.waiting = waiting;
+        this.carry = carry;
+    }
+
+    /**
+     * This emote as a carry ({@link #carry()}) or not. Only an emote of exactly two roles can be one; for any other the
+     * flag is ignored (and {@link #carryProblem} says why).
+     */
+    public EmoteDef withCarry(boolean carry) {
+        boolean c = carry && roles.size() == 2;
+        return c == this.carry ? this : new EmoteDef(id, roles, waiting, c);
+    }
+
+    /** Why {@code "carry": true} cannot apply to this emote, or null when it can. */
+    public String carryProblem() {
+        return roles.size() == 2 ? null
+            : "\"carry\" needs exactly two roles (the one who carries, then the one carried)";
+    }
+
+    /** Whether the second role rides the first (see the class comment). */
+    public boolean carry() {
+        return carry;
+    }
+
+    /** The one who carries, in a carry emote: the first role. */
+    public String carrier() {
+        return roles().get(0);
     }
 
     public String id() {

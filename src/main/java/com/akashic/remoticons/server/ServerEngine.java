@@ -22,6 +22,7 @@ import net.minecraft.world.WorldServer;
 import com.akashic.remoticons.Net;
 import com.akashic.remoticons.ReMoticons;
 import com.akashic.remoticons.engine.EmoteLibrary;
+import com.akashic.remoticons.engine.Placement;
 import com.akashic.remoticons.engine.Sessions;
 import com.akashic.remoticons.engine.Wire;
 
@@ -154,7 +155,17 @@ public final class ServerEngine {
 
             @Override
             public boolean free() {
-                return !p.isDead && p.getHealth() > 0 && p.ridingEntity == null && !p.isPlayerSleeping();
+                return alive() && p.ridingEntity == null && !p.isPlayerSleeping();
+            }
+
+            @Override
+            public boolean alive() {
+                return !p.isDead && p.getHealth() > 0;
+            }
+
+            @Override
+            public int vehicle() {
+                return p.ridingEntity == null ? -1 : p.ridingEntity.getEntityId();
             }
         };
     }
@@ -190,6 +201,29 @@ public final class ServerEngine {
         public void notice(int entity, String key, String arg) {
             EntityPlayerMP p = player(entity);
             if (p != null && clients.containsKey(p.getUniqueID())) send(p, new Wire.Notice(key, arg));
+        }
+
+        @Override
+        public void mount(Sessions.Actor rider, Sessions.Actor carrier) {
+            EntityPlayerMP r = player(rider.entity()), c = player(carrier.entity());
+            if (r == null || c == null) return;
+            r.fallDistance = 0;
+            // EntityPlayerMP.mountEntity also tells the rider's own client; the others learn it from the tracker
+            r.mountEntity(c);
+        }
+
+        @Override
+        public void dismount(int rider, int carrier) {
+            EntityPlayerMP r = player(rider), c = player(carrier);
+            if (r == null) return;
+            if (c != null && r.ridingEntity == c) r.mountEntity(null);
+            if (c == null || c.dimension != r.dimension || r.isDead || r.getDistanceSqToEntity(c) > 9) return;
+            // down in front of the carrier, facing him; at his feet when there is no room in front
+            double feet = c.posY - c.yOffset;
+            double[] at = Placement.ahead(c.posX, c.posZ, c.rotationYaw, 0.7);
+            if (!world.fits(c.dimension, at[0], feet, at[1])) at = new double[] { c.posX, c.posZ };
+            r.fallDistance = 0;
+            r.playerNetServerHandler.setPlayerLocation(at[0], feet, at[1], c.rotationYaw + 180, r.rotationPitch);
         }
     };
 

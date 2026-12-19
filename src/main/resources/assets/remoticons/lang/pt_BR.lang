@@ -1,0 +1,34 @@
+remoticons.key.category=ReMoticons
+remoticons.key.wheel=Roda de emotes (segurar)
+
+remoticons.wheel.hold=%s Segure para escolher
+remoticons.wheel.release=Solte %s para usar
+remoticons.wheel.click_to_edit=Clique para editar
+remoticons.wheel.empty=Espaço vazio: clique no meio para editar
+remoticons.wheel.edit=Editar roda
+remoticons.wheel.used=Emote: %s
+
+remoticons.editor.title=Organizar emotes
+remoticons.editor.wheel=Minha roda
+remoticons.editor.emotes=Meus emotes
+remoticons.editor.search=Buscar emote
+remoticons.editor.none=Nenhum emote encontrado
+remoticons.editor.hint=Arraste um emote para a roda
+remoticons.editor.hint_selected=Agora clique num espaço da roda
+remoticons.editor.hint_slot=Arraste para mover, botão direito tira
+remoticons.editor.cancel=Cancelar
+remoticons.editor.save=Salvar
+
+remoticons.emote.laugh=Rir
+remoticons.emote.think=Pensar
+remoticons.emote.wave=Acenar
+remoticons.emote.jump=Pular
+remoticons.emote.clap=Aplaudir
+remoticons.emote.sit=Sentar
+remoticons.emote.spin=Girar
+remoticons.emote.victory=Vitória
+remoticons.emote.dance=Dançar
+remoticons.emote.yes=Sim
+remoticons.emote.no=Não
+remoticons.emote.lie=Deitar
+remoticons.emote.cheer=Comemorar

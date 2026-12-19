@@ -32,10 +32,17 @@ public final class KeyHandler {
         return Keyboard.isKeyDown(code);
     }
 
+    private boolean checkedRoulette;
+
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getMinecraft();
+        if (!checkedRoulette) {
+            // On the first tick the options (and futura3d's key) are loaded.
+            checkedRoulette = true;
+            FuturaBridge.takeZFromRoulette(WHEEL);
+        }
         boolean pressed = WHEEL.isPressed();
         if (pressed && mc.currentScreen == null && mc.thePlayer != null && mc.inGameHasFocus) {
             mc.displayGuiScreen(new GuiEmoteWheel());

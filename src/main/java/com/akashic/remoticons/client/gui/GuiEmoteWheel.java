@@ -10,6 +10,7 @@ import org.lwjgl.opengl.GL11;
 import com.akashic.remoticons.anim.Clock;
 import com.akashic.remoticons.anim.Ease;
 import com.akashic.remoticons.client.Emotes;
+import com.akashic.remoticons.client.FuturaBridge;
 import com.akashic.remoticons.client.KeyHandler;
 import com.akashic.remoticons.client.Sfx;
 import com.akashic.remoticons.client.WheelConfig;
@@ -37,6 +38,8 @@ public class GuiEmoteWheel extends GuiScreen {
     private double bottomHintAt = openedAt;
     private boolean done;
     private boolean sounded;
+    // 3D Futura Engine's roulette (the YSM model's own emotes), offered with a quiet hint when there is one.
+    private final boolean roulette = WheelConfig.ysmRouletteKey() != 0 && FuturaBridge.hasRoulette();
 
     @Override
     public void initGui() {
@@ -139,6 +142,16 @@ public class GuiEmoteWheel extends GuiScreen {
         GL11.glScaled(hs, hs, 1);
         Hints.draw(bottomKey, key, 0, -8, true);
         GL11.glPopMatrix();
+        if (roulette) {
+            // Quiet, in the corner across from the top label: never in the way of the wheel.
+            double q = Ease.outCubic(Ease.progress(now, openedAt, 0.25, 0.4));
+            Draw.alpha = (float) (0.55 * q);
+            GL11.glPushMatrix();
+            GL11.glTranslated(width - 8, height - 8, 0);
+            GL11.glScaled(0.75, 0.75, 1);
+            Hints.draw("remoticons.wheel.ysm_roulette", WheelConfig.ysmRouletteKey(), 0, -16, false, true);
+            GL11.glPopMatrix();
+        }
         Draw.alpha = 1;
         if (lostFocus) hovered = WheelGeometry.NONE;
         if (letGo) release();
@@ -172,6 +185,17 @@ public class GuiEmoteWheel extends GuiScreen {
         }
     }
 
+    /** Closes the wheel without using anything and opens 3D Futura Engine's roulette in its place. */
+    private void switchToRoulette() {
+        done = true;
+        Sfx.stopHovers();
+        Sfx.play(Sfx.WHEEL_CLOSE);
+        if (!FuturaBridge.openRoulette()) {
+            mc.displayGuiScreen(null);
+            mc.setIngameFocus();
+        }
+    }
+
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) {
         int at = hit(mouseX, mouseY);
@@ -194,6 +218,8 @@ public class GuiEmoteWheel extends GuiScreen {
         if (keyCode == Keyboard.KEY_ESCAPE) {
             hovered = WheelGeometry.NONE;
             release();
+        } else if (roulette && !done && keyCode == WheelConfig.ysmRouletteKey()) {
+            switchToRoulette();
         }
     }
 

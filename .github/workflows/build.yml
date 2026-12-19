@@ -1,0 +1,42 @@
+name: Build and test
+
+on:
+  push:
+    branches: [ master, main, 'claude/**' ]
+    tags: [ '*' ]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the GTNH convention derives the version from git tags
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # 17: compiler toolchain. 25: Gradle daemon (gradle/gradle-daemon-jvm.properties).
+          java-version: |
+            17
+            25
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Version for untagged builds
+        if: github.ref_type != 'tag'
+        run: echo "VERSION=0.1.0-dev-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Build and unit tests
+        run: ./gradlew build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: remoticons-mod
+          if-no-files-found: error
+          path: |
+            build/libs/remoticons-*.jar
+            !build/libs/*-dev.jar
+            !build/libs/*-dev-preshadow.jar
+            !build/libs/*-sources.jar

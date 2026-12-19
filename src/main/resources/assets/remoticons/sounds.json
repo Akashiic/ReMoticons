@@ -1,0 +1,290 @@
+{
+  "eclipse.center_hover": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/center_hover",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_cancel": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_cancel",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_drop": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_drop",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_hover.0": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_hover_0",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_hover.1": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_hover_1",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_hover.2": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_hover_2",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_hover.3": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_hover_3",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_hover.4": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_hover_4",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_invalid": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_invalid",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_open": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_open",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_pickup": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_pickup",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_remove": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_remove",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.editor_save": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/editor_save",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.emote_use": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/emote_use",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_close": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_close",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.0.a": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_0_a",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.0.b": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_0_b",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.1.a": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_1_a",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.1.b": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_1_b",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.2.a": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_2_a",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.2.b": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_2_b",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.3.a": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_3_a",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.3.b": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_3_b",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.4.a": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_4_a",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.4.b": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_4_b",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.5.a": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_5_a",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.5.b": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_5_b",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.6.a": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_6_a",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.6.b": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_6_b",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.7.a": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_7_a",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_hover.7.b": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_hover_7_b",
+        "stream": false
+      }
+    ]
+  },
+  "eclipse.wheel_open": {
+    "category": "player",
+    "sounds": [
+      {
+        "name": "remoticons:eclipse/wheel_open",
+        "stream": false
+      }
+    ]
+  }
+}

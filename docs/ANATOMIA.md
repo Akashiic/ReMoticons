@@ -91,16 +91,26 @@ Vale para qualquer jogador que o cliente desenha (o próprio, em terceira pessoa
 * **Hierarquia no vanilla:** no `ModelBiped` as partes são soltas. Para o `body` levar a cabeça e os braços como no
   YSM, o motor tem que compor a rotação do `body` nos filhos.
 
-## Conflito encontrado: a tecla Z
+## A tecla Z e a roleta do YSM
 
 O futura3d abre a **roleta de emotes dele** também no **Z** (`EmoteKeys.ROULETTE`, como o YSM original). Na 1.7.10
-uma tecla só aciona **um** atalho (o `KeyBinding.hash` guarda um por código de tecla; vale o último registrado), então
-com os dois mods no pacote **um dos dois não abre** pelo Z, e qual depende da ordem de carga. A tela de Controles mostra
-os dois em vermelho. Precisa decidir: mudar a tecla padrão de um deles no pacote (config do cliente) ou no código. A
-roda do ReMoticons ler a tecla direto do teclado (`isWheelKeyDown`) só resolve o soltar, não o abrir.
+uma tecla só aciona **um** atalho (o `KeyBinding.hash` guarda um por código de tecla), então os dois não podem ficar
+no Z. Decisão do Gabriel (2026-12-19): **o Z fica com o ReMoticons**, e a roleta do YSM se abre de dentro da roda.
+
+* No primeiro tique do cliente, se a tecla da roleta do futura3d for a mesma da roda, o ReMoticons a deixa sem tecla
+  e salva as opções (`FuturaBridge.takeZFromRoulette`). Faz isso **uma vez só** (marca `rouletteUnboundFromZ` no
+  `remoticons.cfg`): quem religar a roleta em Controles fica com a escolha.
+* Com a roda aberta, **Tab** fecha a roda sem usar nada e abre a roleta do modelo. A tecla fica no `remoticons.cfg`
+  (`futura3d.rouletteKey`, nome de tecla do LWJGL; `NONE` desliga). Não é um atalho de Controles de propósito: no Tab
+  ele roubaria a lista de jogadores (o mesmo problema de uma tecla para um atalho só).
+* A dica aparece bem discreta no canto de baixo à direita ("Tab Roleta do modelo YSM"), só quando o futura3d está
+  instalado e o jogador está com um modelo que tem emotes. Sem o futura3d, nada aparece e a tecla não faz nada.
+* A roleta não tem API pública no futura3d: o ReMoticons chega às classes dele pelo nome (`PlayerModels`,
+  `LocalEmotes`, `RouletteMenu`, `AnimationRouletteScreen`, `EmoteKeys`). Se uma versão do futura3d mudar esses nomes,
+  a dica some e o Tab não faz nada; nada quebra.
 
 ## A checar em jogo
 
 * Tudo deste documento (nada foi visto em jogo ainda): o emote num modelo YSM, a mistura de 0,15 s, o tronco
   dobrando na cintura, braços em modelos com descanso aberto, modelos sem algum osso.
-* O conflito do Z no pacote TEOF de verdade.
+* O Z e o Tab no pacote TEOF de verdade: a roleta do futura3d perdendo o Z, o Tab trocando de tela, a dica.

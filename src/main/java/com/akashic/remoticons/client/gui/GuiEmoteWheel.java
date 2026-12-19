@@ -4,6 +4,7 @@ import net.minecraft.client.gui.GuiScreen;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
+import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 
 import com.akashic.remoticons.anim.Clock;
@@ -30,7 +31,8 @@ public class GuiEmoteWheel extends GuiScreen {
     private final double openedAt = Clock.now();
     private final WheelFx fx = new WheelFx(openedAt);
     private double last = openedAt;
-    private int hovered = WheelGeometry.NONE;
+    // The cursor starts on the centre (initGui): no sun chime on opening.
+    private int hovered = WheelGeometry.CENTER;
     private int bottomHintKey;
     private double bottomHintAt = openedAt;
     private boolean done;
@@ -82,7 +84,9 @@ public class GuiEmoteWheel extends GuiScreen {
         hovered = at;
         Sfx.update(emoteAt(hovered) != null ? hovered : -1);
         // Read before drawing, acted on after: this frame still shows the wheel, the next one its afterglow.
-        boolean letGo = !done && !keyHeld();
+        // A window that lost focus (Alt+Tab) reads every key as up: the wheel closes without using anything.
+        boolean lostFocus = !done && !Display.isActive();
+        boolean letGo = !done && (lostFocus || !keyHeld());
         fx.update(now, dt, hovered, emoteAt(hovered) != null ? hovered : -1);
 
         double t = now - openedAt;
@@ -136,6 +140,7 @@ public class GuiEmoteWheel extends GuiScreen {
         Hints.draw(bottomKey, key, 0, -8, true);
         GL11.glPopMatrix();
         Draw.alpha = 1;
+        if (lostFocus) hovered = WheelGeometry.NONE;
         if (letGo) release();
     }
 

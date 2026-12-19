@@ -7,13 +7,14 @@ import java.util.Random;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.ISound;
+import net.minecraft.client.audio.ITickableSound;
 import net.minecraft.client.audio.PositionedSound;
 import net.minecraft.client.audio.SoundHandler;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * The Eclipse sound set of the wheel and the editor ({@code assets/remoticons/sounds.json}, made offline by
- * {@code art/sfx/eclipse}). Everything here is client-side: sounds are played where the player is, never sent.
+ * The sounds of the wheel and the editor ({@code assets/remoticons/sounds.json}; the files are the Horizonte set,
+ * {@code art/sfx/horizonte}). Everything here is client-side: sounds are played where the player is, never sent.
  *
  * <p>
  * The files carry their own loudness, so they play at {@link WheelConfig#soundVolume()}; the game's Master and Players
@@ -21,6 +22,10 @@ import net.minecraft.util.ResourceLocation;
  * alternate; the editor's cards pick one of five touches, never the same twice in a row. A hover waits out a short
  * cooldown (the last slot the cursor rests on still sounds), at most three hover sounds ring at once, and the same
  * event is never started twice within a few milliseconds.
+ *
+ * <p>
+ * The opening sounds have long tails. When the screen they opened ends (an emote is used, the wheel closes, the editor
+ * opens, saves or cancels), what is left of them fades out in a few ticks instead of ringing under the next sound.
  */
 public final class Sfx {
 
@@ -44,6 +49,9 @@ public final class Sfx {
     /** The same event started again this soon is a duplicate. */
     static final long DUPLICATE_GAP = 30;
     static final int HOVER_VOICES = 3;
+    /** A fading sound's volume is multiplied by this each tick; after {@link #FADE_TICKS} ticks it stops (-31 dB). */
+    static final float FADE_STEP = 0.55F;
+    static final int FADE_TICKS = 6;
 
     private static final Random RANDOM = new Random();
     private static final Map<String, Long> lastStart = new HashMap<>();
@@ -52,6 +60,7 @@ public final class Sfx {
     private static long lastWheelHover = Long.MIN_VALUE / 2, lastEditorHover = Long.MIN_VALUE / 2;
     private static int pendingSlot = -1;
     private static int lastEditorVariant = -1;
+    private static ISound wheelOpen, editorOpen;
 
     static {
         for (int i = 0; i < SLOTS; i++) slotTake[i] = RANDOM.nextBoolean();
@@ -74,9 +83,28 @@ public final class Sfx {
         Long last = lastStart.get(event);
         if (last != null && t - last < DUPLICATE_GAP) return null;
         lastStart.put(event, t);
+        fadeBefore(event);
         ISound s = new UiSound(new ResourceLocation("remoticons", event), WheelConfig.soundVolume());
         handler().playSound(s);
+        if (WHEEL_OPEN.equals(event)) wheelOpen = s;
+        else if (EDITOR_OPEN.equals(event)) editorOpen = s;
         return s;
+    }
+
+    /** The end of the wheel or of the editor lets the tail of the sound that opened it fade out. */
+    private static void fadeBefore(String event) {
+        if (EMOTE_USE.equals(event) || WHEEL_CLOSE.equals(event) || EDITOR_OPEN.equals(event)) {
+            fadeOut(wheelOpen);
+            wheelOpen = null;
+        } else if (EDITOR_SAVE.equals(event) || EDITOR_CANCEL.equals(event)) {
+            fadeOut(editorOpen);
+            editorOpen = null;
+        }
+    }
+
+    /** Fades a sound out over a few ticks if it still plays. */
+    public static void fadeOut(ISound s) {
+        if (s instanceof UiSound && handler().isSoundPlaying(s)) ((UiSound) s).fading = true;
     }
 
     /** The cursor came onto a slot of the wheel. Within the cooldown it is remembered and played by {@link #update}. */
@@ -146,13 +174,29 @@ public final class Sfx {
     }
 
     /** A sound heard the same wherever the player stands, at the file's own loudness times the configured volume. */
-    private static final class UiSound extends PositionedSound {
+    private static final class UiSound extends PositionedSound implements ITickableSound {
+
+        boolean fading;
+        private int fadeTicks;
 
         UiSound(ResourceLocation location, float volume) {
             super(location);
             this.volume = volume;
             this.field_147663_c = 1F;
             this.field_147666_i = ISound.AttenuationType.NONE;
+        }
+
+        /** Called by the sound manager each client tick while the sound plays. */
+        @Override
+        public void update() {
+            if (!fading) return;
+            volume *= FADE_STEP;
+            fadeTicks++;
+        }
+
+        @Override
+        public boolean isDonePlaying() {
+            return fadeTicks >= FADE_TICKS;
         }
     }
 }

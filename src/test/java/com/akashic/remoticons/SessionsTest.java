@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,8 +27,9 @@ class SessionsTest {
         final int id;
         double x, y = 64, z;
         float yaw;
-        boolean free = true;
+        boolean free = true, alive = true;
         int dim;
+        int vehicle = -1;
 
         Body(int id, double x, double z) {
             this.id = id;
@@ -67,7 +69,17 @@ class SessionsTest {
 
         @Override
         public boolean free() {
-            return free;
+            return free && alive && vehicle < 0;
+        }
+
+        @Override
+        public boolean alive() {
+            return alive;
+        }
+
+        @Override
+        public int vehicle() {
+            return vehicle;
         }
     }
 
@@ -101,7 +113,21 @@ class SessionsTest {
         public void notice(int entity, String key, String arg) {
             notices.add(entity + ":" + key);
         }
+
+        @Override
+        public void mount(Sessions.Actor rider, Sessions.Actor carrier) {
+            ((Body) rider).vehicle = carrier.entity();
+            mounts.add(rider.entity() + ">" + carrier.entity());
+        }
+
+        @Override
+        public void dismount(int rider, int carrier) {
+            Body r = bodies.get(rider);
+            if (r != null && r.vehicle == carrier) r.vehicle = -1;
+            mounts.add(rider + "<" + carrier);
+        }
     };
+    final List<String> mounts = new ArrayList<>();
 
     Sessions s;
     EmoteDef wave, carry, dance;
@@ -197,6 +223,74 @@ class SessionsTest {
         assertNull(s.of(2));
         assertTrue(notices.contains("2:ended"));
         assertFalse(notices.contains("1:ended"));
+    }
+
+    @Test
+    void aCarryMountsTheOneWhoJoinsAndLetsTheCarrierWalk() {
+        EmoteDef colo = carry.withCarry(true);
+        assertTrue(colo.carry());
+        s.use(a, colo, 0, fx);
+        assertTrue(
+            s.of(1)
+                .waiting());
+        a.x += 2;
+        s.tick(2, world, fx);
+        assertEquals(0.5, a.x, 1e-9, "held while he waits");
+        room = false; // no room to stand is no matter: he is carried
+        s.join(b, 1, world, 10, fx);
+        assertEquals(Arrays.asList("2>1"), mounts);
+        Sessions.Session w = s.of(2);
+        assertFalse(w.waiting());
+        assertEquals(10, w.since());
+        assertEquals(2.5, b.x, 1e-9, "not placed: the ride places him");
+        // the carrier walks off with him: nothing ends, nobody is put back
+        a.x += 10;
+        a.z -= 7;
+        s.tick(200, world, fx);
+        assertSame(w, s.of(1));
+        assertEquals(10.5, a.x, 1e-9);
+        // the one carried sneaks: vanilla dismounts him, the carry ends and he is put down
+        b.vehicle = -1;
+        s.tick(201, world, fx);
+        assertNull(s.of(1));
+        assertNull(s.of(2));
+        assertEquals(Arrays.asList("2>1", "2<1"), mounts);
+        assertTrue(notices.contains("1:left"));
+    }
+
+    @Test
+    void theCarrierStoppingPutsTheOtherDown() {
+        EmoteDef colo = carry.withCarry(true);
+        s.use(a, colo, 0, fx);
+        s.join(b, 1, world, 10, fx);
+        s.stop(1, fx);
+        assertEquals(-1, b.vehicle);
+        assertEquals(Arrays.asList("2>1", "2<1"), mounts);
+        assertTrue(notices.contains("2:ended"));
+        // and a carrier who dies, or rides off, ends it the same way
+        s.use(a, colo, 100, fx);
+        s.join(b, 1, world, 110, fx);
+        a.alive = false;
+        s.tick(111, world, fx);
+        assertNull(s.of(2));
+        assertEquals(-1, b.vehicle);
+    }
+
+    @Test
+    void aCarryWaitsLikeAnyInteractionAndCannotCarryOneWhoRides() {
+        EmoteDef colo = carry.withCarry(true);
+        s.use(a, colo, 0, fx);
+        b.vehicle = 99;
+        s.join(b, 1, world, 5, fx);
+        assertTrue(notices.contains("2:busy"));
+        assertTrue(mounts.isEmpty());
+        assertTrue(
+            s.of(1)
+                .waiting());
+        assertFalse(
+            dance.withCarry(true)
+                .carry(),
+            "a solo emote cannot carry");
     }
 
     @Test

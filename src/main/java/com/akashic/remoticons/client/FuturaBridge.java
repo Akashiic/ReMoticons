@@ -31,6 +31,35 @@ public final class FuturaBridge {
     private static final MethodHandle SET_BONE_POSE;
     private static final int API;
 
+    /** The first API with {@code setCarryOn} (Carry On's carrying, as YSM 1.20 plays it). */
+    public static final int CARRY_API = 9;
+    private static final MethodHandle SET_CARRY_ON;
+    /** futura3d's {@code CARRY_ON_RIDER}: up and forward from the carrier's feet, in blocks; null without it. */
+    private static final float[] CARRY_ON_RIDER;
+
+    static {
+        MethodHandle carry = null;
+        float[] rider = null;
+        try {
+            Class<?> c = Class.forName("com.akashic.futura.api.FuturaModels");
+            if (c.getField("API_VERSION")
+                .getInt(null) >= CARRY_API) {
+                carry = MethodHandles.publicLookup()
+                    .findStatic(
+                        c,
+                        "setCarryOn",
+                        MethodType.methodType(boolean.class, EntityPlayer.class, String.class));
+                rider = ((float[]) c.getField("CARRY_ON_RIDER")
+                    .get(null)).clone();
+            }
+        } catch (Throwable absent) {
+            carry = null;
+            rider = null;
+        }
+        SET_CARRY_ON = rider != null && rider.length >= 2 ? carry : null;
+        CARRY_ON_RIDER = SET_CARRY_ON == null ? null : rider;
+    }
+
     static {
         MethodHandle modelled = null, bonePose = null;
         int api = 0;
@@ -179,6 +208,33 @@ public final class FuturaBridge {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** Whether futura3d plays Carry On's carrying ({@link #setCarryOn}). */
+    public static boolean carriesOn() {
+        return SET_CARRY_ON != null;
+    }
+
+    /**
+     * Carry On's carrying on the player's model, as YSM 1.20 plays it: {@code "player"} carries a player (the model's
+     * {@code carryon:player}), {@code "princess"} is carried ({@code carryon:princess}), null stops. It stays until
+     * changed, whatever the model.
+     */
+    public static boolean setCarryOn(EntityPlayer player, String type) {
+        if (SET_CARRY_ON == null || player == null) return false;
+        try {
+            return (boolean) SET_CARRY_ON.invokeExact(player, type);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Where a model carried with {@code carryon:princess} is drawn from the carrier's feet: {up, forward} in blocks,
+     * facing the carrier's body. Null without {@link #carriesOn()}.
+     */
+    public static float[] carryOnRider() {
+        return CARRY_ON_RIDER == null ? null : CARRY_ON_RIDER.clone();
     }
 
     /** Ends the emote on the model at once, without waiting for the pose to lapse. */

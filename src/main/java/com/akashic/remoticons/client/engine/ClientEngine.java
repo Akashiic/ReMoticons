@@ -233,7 +233,7 @@ public final class ClientEngine {
             for (EmoteDef d : EmoteDef.fromFile(file, new ArrayList<>())) {
                 Wire.Entry e = catalog.get(d.id());
                 if (e != null && e.file.equals(hash)) {
-                    defs.put(d.id(), d);
+                    defs.put(d.id(), d.withCarry(e.carry));
                     n++;
                 }
             }
@@ -279,6 +279,7 @@ public final class ClientEngine {
         incoming.clear();
         pieces.clear();
         playing.clear();
+        Carry.clear();
         EmoteRegistry.replace(new ArrayList<>());
         Minecraft mc = Minecraft.getMinecraft();
         for (ResourceLocation r : icons.values()) mc.getTextureManager()
@@ -313,6 +314,7 @@ public final class ClientEngine {
         double now = now(0);
         playing.values()
             .removeIf(p -> p.over(defs.get(p.emote), now));
+        Carry.sync(playing, defs);
     }
 
     /** FML handlers. */

@@ -22,7 +22,8 @@ import com.google.gson.JsonParser;
 /**
  * The emotes of a server: every {@code .animation.json} under a folder, subfolders included (in name order, so the
  * order is the same on every start), with an optional icon {@code <id>.png} and an optional {@code <id>.emote.json}
- * ({@code {"name": "Dançar"}}) anywhere in the same tree, or, for a file with one emote, beside it with the file's own
+ * ({@code {"name": "Dançar"}}; {@code "carry": true} makes a two-role emote a carry, {@link EmoteDef#carry()}) anywhere
+ * in the same tree, or, for a file with one emote, beside it with the file's own
  * name ({@code colo.animation.json}, {@code colo.emote.json}, {@code colo.png}). Files are kept as bytes by their
  * SHA-1, which is what
  * clients cache them by. An id found twice keeps the first; problems go to {@link #warnings}, never stop the rest.
@@ -94,7 +95,8 @@ public final class EmoteLibrary {
                     l.fileHash,
                     l.iconHash,
                     l.def.interaction() ? l.def.roles()
-                        .size() : 1));
+                        .size() : 1,
+                    l.def.carry()));
         }
         return out;
     }
@@ -166,7 +168,14 @@ public final class EmoteLibrary {
                 }
                 File meta = metas.get(d.id());
                 if (meta == null && defs.size() == 1) meta = sibling(f, ".emote.json");
-                emotes.put(d.id(), new Loaded(d, name(d.id(), meta, warnings, root), hash, iconHash, rel));
+                Meta m = meta(meta, warnings, root);
+                EmoteDef def = d;
+                if (m.carry) {
+                    String problem = d.carryProblem();
+                    if (problem != null) warnings.add(rel + ": " + d.id() + ": " + problem + "; played as a scene");
+                    def = d.withCarry(true);
+                }
+                emotes.put(d.id(), new Loaded(def, m.name, hash, iconHash, rel));
                 used = true;
             }
             if (used && !blobs.containsKey(hash)) {
@@ -221,27 +230,45 @@ public final class EmoteLibrary {
         if (!map.containsKey(key)) map.put(key, f);
     }
 
-    /** The name the wheel shows: from {@code <id>.emote.json}, else "" (the client then makes one from the id). */
-    private static String name(String id, File meta, List<String> warnings, File root) {
-        if (meta == null) return "";
+    /** What {@code <id>.emote.json} says. */
+    private static final class Meta {
+
+        /** The name the wheel shows, or "" (the client then makes one from the id). */
+        String name = "";
+        /** {@code "carry": true}: see {@link EmoteDef#carry()}. */
+        boolean carry;
+    }
+
+    /** Reads {@code <id>.emote.json} ({@code {"name": "Colo", "carry": true}}); empty without one. */
+    private static Meta meta(File meta, List<String> warnings, File root) {
+        Meta m = new Meta();
+        if (meta == null) return m;
         try {
             if (meta.length() > 16 * 1024) throw new IOException("too large");
             JsonElement e = new JsonParser()
                 .parse(new String(Files.readAllBytes(meta.toPath()), StandardCharsets.UTF_8));
-            if (e != null && e.isJsonObject()) {
-                JsonObject o = e.getAsJsonObject();
-                JsonElement n = o.get("name");
-                if (n != null && n.isJsonPrimitive()) {
-                    String s = n.getAsString()
-                        .trim();
-                    return s.length() > 64 ? s.substring(0, 64) : s;
-                }
+            if (e == null || !e.isJsonObject()) {
+                warnings.add(relative(root, meta) + ": not a JSON object");
+                return m;
             }
-            warnings.add(relative(root, meta) + ": no \"name\"");
+            JsonObject o = e.getAsJsonObject();
+            JsonElement n = o.get("name");
+            if (n != null && n.isJsonPrimitive()) {
+                String s = n.getAsString()
+                    .trim();
+                m.name = s.length() > 64 ? s.substring(0, 64) : s;
+            } else {
+                warnings.add(relative(root, meta) + ": no \"name\"");
+            }
+            JsonElement c = o.get("carry");
+            m.carry = c != null && c.isJsonPrimitive()
+                && c.getAsJsonPrimitive()
+                    .isBoolean()
+                && c.getAsBoolean();
         } catch (IOException | RuntimeException x) {
             warnings.add(relative(root, meta) + ": " + x.getMessage());
         }
-        return "";
+        return m;
     }
 
     private static String relative(File root, File f) {

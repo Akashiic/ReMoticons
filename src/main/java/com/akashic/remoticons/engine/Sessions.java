@@ -19,6 +19,10 @@ import java.util.Map;
  * button over him. Another player within {@link Rules#joinRange} who holds the button takes the next role: he is
  * moved to that role's place in the scene and held there. When every role is taken, all start together. Either
  * leaving (stop, death, logout, another world) ends it for all; waiting too long ends it too.</li>
+ * <li>A <b>carry</b> emote ({@link EmoteDef#carry()}) waits the same way, but whoever joins is put to ride the
+ * starter, as with the mod Carry On: from then on nobody is held, the carrier walks where he likes with the other in
+ * his arms. It ends when either leaves (the one carried by sneaking, which also dismounts him in vanilla), and the one
+ * carried is then put down in front of the carrier.</li>
  * </ul>
  * The game itself is behind {@link World}, so this is tested without Minecraft. Server thread only.
  */
@@ -51,6 +55,12 @@ public final class Sessions {
 
         /** Alive, not riding, not sleeping. */
         boolean free();
+
+        /** Alive and in the world (riding or not). */
+        boolean alive();
+
+        /** The entity id of what he rides, or -1. */
+        int vehicle();
     }
 
     /** Tunables (from the server's config). */
@@ -73,6 +83,15 @@ public final class Sessions {
 
         /** Tells a player something ({@code remoticons.notice.<key>}). */
         void notice(int entity, String key, String arg);
+
+        /** Puts {@code rider} to ride {@code carrier} (a carry emote starts). */
+        void mount(Actor rider, Actor carrier);
+
+        /**
+         * A carry emote ended: the one carried gets down (if he still rides the carrier) and is put in front of him,
+         * when both are still there. Either may be gone.
+         */
+        void dismount(int rider, int carrier);
     }
 
     /** One emote being played, by one or more players. */
@@ -210,6 +229,20 @@ public final class Sessions {
             fx.notice(joiner.entity(), "full", "");
             return;
         }
+        if (s.emote.carry()) {
+            if (!host.free()) {
+                fx.notice(joiner.entity(), "gone", "");
+                return;
+            }
+            if (mine != null) end(joiner.entity(), fx, null);
+            s.members.put(role, joiner.entity());
+            byEntity.put(joiner.entity(), s);
+            fx.mount(joiner, host);
+            s.waiting = false;
+            s.since = now;
+            s.version = ++versions;
+            return;
+        }
         double[] spot = s.spot(role);
         if (!world.fits(s.dimension, spot[0], spot[1], spot[2])) {
             fx.notice(joiner.entity(), "no_room", "");
@@ -244,7 +277,7 @@ public final class Sessions {
                 endSession(s, fx, why);
                 continue;
             }
-            if (!s.emote.interaction()) continue;
+            if (!s.emote.interaction() || (s.emote.carry() && !s.waiting)) continue;
             for (Map.Entry<String, Integer> e : s.members.entrySet()) {
                 Actor m = world.actor(e.getValue());
                 double[] p = s.spot(e.getKey());
@@ -259,6 +292,7 @@ public final class Sessions {
 
     /** Why a session must end now, or null. */
     private String check(Session s, long now, World world) {
+        if (s.emote.carry() && !s.waiting) return checkCarry(s, world);
         for (int e : s.members.values()) {
             Actor m = world.actor(e);
             if (m == null || !m.free() || m.dimension() != s.dimension) return "left";
@@ -269,6 +303,19 @@ public final class Sessions {
         }
         if (s.waiting) return now - s.since > rules.waitTicks ? "timeout" : null;
         if (!s.emote.endless() && now - s.since > Math.ceil(s.emote.length() * 20) + 2) return "";
+        return null;
+    }
+
+    /** A carry under way: the carrier free, the one carried still riding him. */
+    private static String checkCarry(Session s, World world) {
+        Integer carrierId = s.members.get(s.emote.carrier());
+        Actor carrier = carrierId == null ? null : world.actor(carrierId);
+        if (carrier == null || !carrier.free() || carrier.dimension() != s.dimension) return "left";
+        for (int e : s.members.values()) {
+            if (e == carrierId) continue;
+            Actor m = world.actor(e);
+            if (m == null || !m.alive() || m.vehicle() != carrierId || m.dimension() != s.dimension) return "left";
+        }
         return null;
     }
 
@@ -283,6 +330,10 @@ public final class Sessions {
     }
 
     private void endSession(Session s, Effects fx, String why, int quiet) {
+        if (s.emote.carry() && !s.waiting) {
+            Integer carrier = s.members.get(s.emote.carrier());
+            for (int e : s.members.values()) if (carrier != null && e != carrier) fx.dismount(e, carrier);
+        }
         for (int e : s.members.values()) {
             byEntity.remove(e);
             if (why != null && !why.isEmpty() && s.emote.interaction() && e != quiet) fx.notice(e, why, s.emote.id());

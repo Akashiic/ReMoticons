@@ -182,6 +182,33 @@ class EngineTest {
         Wire.Entry carry = l.catalog()
             .get(1);
         assertEquals(2, carry.roles);
+        assertFalse(carry.carry);
+    }
+
+    @Test
+    void carryIsSaidInTheEmoteJson(@TempDir Path dir) throws IOException {
+        File root = dir.toFile();
+        write(root, "duplas/colo.animation.json", CARRY);
+        write(root, "duplas/carry.emote.json", "{\"name\": \"Colo\", \"carry\": true}");
+        write(root, "solo/wave.animation.json", WAVE);
+        write(root, "solo/wave.emote.json", "{\"name\": \"Acenar\", \"carry\": true}");
+        EmoteLibrary l = EmoteLibrary.scan(root);
+        assertTrue(l.get("carry").def.carry());
+        assertEquals("carrier", l.get("carry").def.carrier());
+        assertEquals("Colo", l.get("carry").name);
+        assertFalse(l.get("wave").def.carry(), "one role cannot carry");
+        assertTrue(
+            l.warnings()
+                .stream()
+                .anyMatch(s -> s.contains("wave: \"carry\" needs exactly two roles")),
+            l.warnings()
+                .toString());
+        Wire.Entry e = l.catalog()
+            .get(0);
+        assertTrue(e.carry);
+        Wire.Catalog c = (Wire.Catalog) Wire.decodeFromServer(Wire.encode(new Wire.Catalog(l.catalog())));
+        assertTrue(c.entries.get(0).carry);
+        assertFalse(c.entries.get(1).carry);
     }
 
     @Test
@@ -232,6 +259,9 @@ class EngineTest {
         assertArrayEquals(new double[] { 0, 0.5, 0 }, Placement.worldOffset(new float[] { 0, 8, 0 }, 37), 1e-9);
         assertEquals(-90f, Placement.roleYaw(180, 90));
         assertEquals(10f, Placement.wrap(370));
+        // ahead: yaw 0 is +z, yaw 90 is -x
+        assertArrayEquals(new double[] { 1, 3 }, Placement.ahead(1, 2, 0, 1), 1e-9);
+        assertArrayEquals(new double[] { 0, 2 }, Placement.ahead(1, 2, 90, 1), 1e-9);
     }
 
     private static String sha(char c) {

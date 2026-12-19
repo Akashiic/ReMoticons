@@ -21,7 +21,7 @@ import java.util.List;
 public final class Wire {
 
     /** Raised when the two sides do not speak the same protocol; the server then sends nothing to that client. */
-    public static final int PROTOCOL = 1;
+    public static final int PROTOCOL = 2;
     /** The largest piece of a file in one {@link Blob}. */
     public static final int BLOB_PIECE = 30_000;
 
@@ -43,13 +43,20 @@ public final class Wire {
 
         public final String id, name, file, icon;
         public final int roles;
+        /** The second role rides the first ({@link EmoteDef#carry()}). Protocol 2. */
+        public final boolean carry;
 
         public Entry(String id, String name, String file, String icon, int roles) {
+            this(id, name, file, icon, roles, false);
+        }
+
+        public Entry(String id, String name, String file, String icon, int roles, boolean carry) {
             this.id = id;
             this.name = name;
             this.file = file;
             this.icon = icon == null ? "" : icon;
             this.roles = roles;
+            this.carry = carry;
         }
     }
 
@@ -72,6 +79,7 @@ public final class Wire {
                 out.writeUTF(e.file);
                 out.writeUTF(e.icon);
                 out.writeByte(e.roles);
+                out.writeBoolean(e.carry);
             }
         }
     }
@@ -265,7 +273,14 @@ public final class Wire {
                 int n = count(in.readInt(), 4096);
                 List<Entry> entries = new ArrayList<>(n);
                 for (int i = 0; i < n; i++) {
-                    entries.add(new Entry(in.readUTF(), in.readUTF(), in.readUTF(), in.readUTF(), in.readByte()));
+                    entries.add(
+                        new Entry(
+                            in.readUTF(),
+                            in.readUTF(),
+                            in.readUTF(),
+                            in.readUTF(),
+                            in.readByte(),
+                            in.readBoolean()));
                 }
                 return new Catalog(entries);
             }

@@ -27,7 +27,8 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  * placed by the animation's {@code root} (moved, turned, lifted: a jump, lying down, being carried) and faces the
  * emote's way; the bones are posed by 3D Futura Engine for a player with a YSM model ({@link FuturaBridge}) and by
  * {@code ModelBipedEmoteMixin} with {@link com.akashic.remoticons.body.BipedSolver} for the vanilla one. Both draws
- * happen inside the same matrix, so the root works the same on both. Client thread.
+ * happen inside the same matrix, so the root works the same on both. A carry under way is drawn by {@link Carry}.
+ * Client thread.
  */
 public final class EmoteRender {
 
@@ -91,12 +92,20 @@ public final class EmoteRender {
         if (w <= 0) return;
         float t = pl.time(def, now);
         Frame f = new Frame(a.sample(t), w);
+        boolean carrying = pl.carrying(def), carried = pl.carried(def);
+        // a carry on a YSM model is the model's own carryon:player / carryon:princess (Carry.sync)
+        boolean onModel = (carrying || carried) && Carry.onModel(p);
         // in a screen (the inventory) the player is drawn alone, not where he stands: only the bones then
         if (!worldDrawn) {
-            place(p, pl, def, a, t, w, event.partialRenderTick);
-            f.pushed = true;
+            if (carried) {
+                f.pushed = Carry.place(p, a, t, onModel, event.partialRenderTick);
+            } else if (!carrying) {
+                // the carrier walks where he likes: drawn where he is
+                place(p, pl, def, a, t, w, event.partialRenderTick);
+                f.pushed = true;
+            }
         }
-        if (FuturaBridge.isModelled(p)) FuturaBridge.pose(p, f.pose, w);
+        if (FuturaBridge.isModelled(p) && !onModel) FuturaBridge.pose(p, f.pose, w);
         drawing.put(p, f);
     }
 

@@ -5,7 +5,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 
 import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -26,9 +27,11 @@ import com.akashic.remoticons.ReMoticons;
 import com.akashic.remoticons.emote.Emote;
 import com.akashic.remoticons.emote.EmoteRegistry;
 import com.akashic.remoticons.engine.AnimationFile;
+import com.akashic.remoticons.engine.Download;
 import com.akashic.remoticons.engine.EmoteDef;
 import com.akashic.remoticons.engine.EmoteFormatException;
 import com.akashic.remoticons.engine.EmoteLibrary;
+import com.akashic.remoticons.engine.Seal;
 import com.akashic.remoticons.engine.Wire;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -37,16 +40,16 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.network.FMLNetworkEvent;
 
 /**
- * The emote engine on the client: says hello to the server, takes its catalog, fetches the emote files it lacks
- * (kept in {@code .minecraft/remoticons/cache/} by their SHA-1, so a file comes down once for every server that has
- * it), and keeps who is playing what. Drawing is {@link EmoteRender}; the local player's side (stop on moving, held in
+ * The emote engine on the client: says hello to the server (with its half of the connection's key, see {@link Seal}),
+ * takes its catalog, fetches the emote files it lacks, sealed with that key, and keeps who is playing what. The files
+ * are kept <b>in memory only</b>, for the connection: nothing of an emote is written to the player's disk (the disk
+ * cache of older versions, {@code .minecraft/remoticons/cache/}, is deleted at start). Drawing is {@link EmoteRender};
+ * the local player's side (stop on moving, held in
  * place) is {@link LocalPlayer}; the button of interactions is {@link JoinPrompt}. Client thread.
  */
 public final class ClientEngine {
 
     public static final ClientEngine INSTANCE = new ClientEngine();
-
-    private static final int MAX_BLOB = 1024 * 1024;
 
     private boolean helloSent;
     private int hellos;
@@ -55,8 +58,19 @@ public final class ClientEngine {
     private final Map<String, Wire.Entry> catalog = new LinkedHashMap<>();
     private final Map<String, EmoteDef> defs = new HashMap<>();
     private final Map<String, ResourceLocation> icons = new HashMap<>();
-    private final Map<String, byte[]> incoming = new HashMap<>();
-    private final Map<String, Set<Integer>> pieces = new HashMap<>();
+    /** This connection's half of the key (made at the first hello) and the key, once the catalog came. */
+    private Seal.Half half;
+    private Seal.Key key;
+    /** The files that came, by SHA-1, for this connection only; and the ones asked for and not here yet. */
+    private final Map<String, byte[]> files = new HashMap<>();
+    private final Set<String> wanted = new HashSet<>();
+    /** The icon file each emote's texture was made from. */
+    private final Map<String, String> iconFiles = new HashMap<>();
+    /** The most bytes of emote files kept in memory, with the ones on the way (the server sends at most 32 MB). */
+    private static final long MAX_MEMORY = 48L * 1024 * 1024;
+    /** The most hashes in one request (a packet to the server holds at most 32767 bytes). */
+    private static final int WANT_CHUNK = 500;
+    private final Download download = new Download();
     final Map<Integer, Playing> playing = new HashMap<>();
     private long ticks;
 
@@ -139,87 +153,98 @@ public final class ClientEngine {
     }
 
     private void catalog(Wire.Catalog c) {
+        if (half == null) return; // no hello of ours in this connection
+        try {
+            key = half.agree(c.serverKey);
+        } catch (GeneralSecurityException e) {
+            ReMoticons.LOG.warn("The server's emote key is unusable ({}); no emotes", e.getMessage());
+            return;
+        }
         serverHasEngine = true;
         catalog.clear();
         defs.clear();
+        // pieces on the way were sealed for the catalog before; what is still missing is asked for again below
+        download.clear();
+        wanted.clear();
         List<Emote> emotes = new ArrayList<>();
-        Set<String> want = new HashSet<>();
-        for (Wire.Entry e : c.entries) {
+        List<Wire.Entry> entries = c.entries.size() > EmoteLibrary.MAX_EMOTES
+            ? c.entries.subList(0, EmoteLibrary.MAX_EMOTES)
+            : c.entries;
+        // a texture made from an icon the emote no longer has is dropped
+        for (Wire.Entry e : entries) {
+            String had = iconFiles.get(e.id);
+            if (had != null && !had.equals(e.icon)) dropIcon(e.id);
+        }
+        for (Wire.Entry e : entries) {
             catalog.put(e.id, e);
             emotes.add(new Emote(e.id, e.name, e.roles));
-            if (!cached(e.file)) want.add(e.file);
-            if (!e.icon.isEmpty() && !icons.containsKey(e.id) && !cached(e.icon)) want.add(e.icon);
+            if (valid(e.file) && !files.containsKey(e.file)) wanted.add(e.file);
+            if (valid(e.icon) && !icons.containsKey(e.id) && !files.containsKey(e.icon)) wanted.add(e.icon);
         }
+        // emotes of the old catalog that are gone lose their textures
+        for (String id : new ArrayList<>(icons.keySet())) if (!catalog.containsKey(id)) dropIcon(id);
         EmoteRegistry.replace(emotes);
-        Set<String> loaded = new HashSet<>();
-        for (Wire.Entry e : c.entries) {
-            if (!want.contains(e.file) && loaded.add(e.file)) load(e.file);
-            if (!e.icon.isEmpty() && !want.contains(e.icon)) loadIcon(e.icon);
+        // files of the old catalog that the new one no longer names are dropped
+        Set<String> named = new HashSet<>();
+        for (Wire.Entry e : entries) {
+            named.add(e.file);
+            named.add(e.icon);
         }
-        if (!want.isEmpty()) send(new Wire.Want(new ArrayList<>(want)));
-        ReMoticons.LOG.info("The server has {} emotes; {} files to fetch", c.entries.size(), want.size());
+        files.keySet()
+            .retainAll(named);
+        Set<String> loaded = new HashSet<>();
+        for (Wire.Entry e : entries) {
+            byte[] f = files.get(e.file);
+            if (f != null && loaded.add(e.file)) load(e.file, f);
+            byte[] i = e.icon.isEmpty() ? null : files.get(e.icon);
+            if (i != null) loadIcon(e.icon, i);
+        }
+        List<String> ask = new ArrayList<>(wanted);
+        for (int i = 0; i < ask.size(); i += WANT_CHUNK)
+            send(new Wire.Want(new ArrayList<>(ask.subList(i, Math.min(ask.size(), i + WANT_CHUNK)))));
+        ReMoticons.LOG.info("The server has {} emotes; {} files to fetch", entries.size(), wanted.size());
     }
 
     private void blob(Wire.Blob b) {
-        if (b.total < 0 || b.total > MAX_BLOB || b.offset < 0 || b.offset + b.data.length > b.total) return;
-        byte[] buf = incoming.get(b.hash);
-        if (buf == null || buf.length != b.total) {
-            incoming.put(b.hash, buf = new byte[b.total]);
-            pieces.put(b.hash, new HashSet<>());
+        if (key == null || !wanted.contains(b.hash)) return;
+        long kept = 0;
+        for (byte[] f : files.values()) kept += f.length;
+        switch (download.take(key, b, MAX_MEMORY - kept)) {
+            case DONE:
+                wanted.remove(b.hash);
+                byte[] buf = download.done();
+                files.put(b.hash, buf);
+                if (load(b.hash, buf) == 0) loadIcon(b.hash, buf);
+                break;
+            case DAMAGED:
+                wanted.remove(b.hash);
+                ReMoticons.LOG.warn("An emote file came damaged ({}); left out", b.hash);
+                break;
+            case FULL:
+                wanted.remove(b.hash);
+                ReMoticons.LOG
+                    .warn("The server's emotes passed {} MB in memory; {} left out", MAX_MEMORY >> 20, b.hash);
+                break;
+            case BAD:
+                ReMoticons.LOG.debug("An emote piece was dropped ({})", b.hash);
+                break;
+            default:
+                break;
         }
-        System.arraycopy(b.data, 0, buf, b.offset, b.data.length);
-        Set<Integer> got = pieces.get(b.hash);
-        got.add(b.offset);
-        int needed = Math.max(1, (b.total + Wire.BLOB_PIECE - 1) / Wire.BLOB_PIECE);
-        if (got.size() < needed) return;
-        incoming.remove(b.hash);
-        pieces.remove(b.hash);
-        if (!EmoteLibrary.sha1(buf)
-            .equals(b.hash)) {
-            ReMoticons.LOG.warn("An emote file came damaged ({}); left out", b.hash);
-            return;
-        }
-        try {
-            File f = cacheFile(b.hash);
-            f.getParentFile()
-                .mkdirs();
-            Files.write(f.toPath(), buf);
-        } catch (IOException e) {
-            ReMoticons.LOG.warn("Could not keep emote file {}: {}", b.hash, e.getMessage());
-        }
-        if (load(b.hash, buf) == 0) loadIcon(b.hash, buf);
     }
 
-    // -- the cache -------------------------------------------------------------------------------------------------
+    // -- the files -------------------------------------------------------------------------------------------------
 
-    private static File cacheFile(String hash) {
-        return new File(Minecraft.getMinecraft().mcDataDir, "remoticons/cache/" + hash);
+    private void dropIcon(String id) {
+        ResourceLocation r = icons.remove(id);
+        iconFiles.remove(id);
+        if (r != null) Minecraft.getMinecraft()
+            .getTextureManager()
+            .deleteTexture(r);
     }
 
     private static boolean valid(String hash) {
-        return hash.length() == 40 && hash.matches("[0-9a-f]+");
-    }
-
-    private static boolean cached(String hash) {
-        return valid(hash) && cacheFile(hash).isFile();
-    }
-
-    private static byte[] read(String hash) {
-        try {
-            byte[] b = Files.readAllBytes(cacheFile(hash).toPath());
-            if (EmoteLibrary.sha1(b)
-                .equals(hash)) return b;
-        } catch (IOException ignored) {}
-        return null;
-    }
-
-    private void load(String hash) {
-        byte[] b = read(hash);
-        if (b == null) {
-            send(new Wire.Want(java.util.Collections.singletonList(hash)));
-            return;
-        }
-        load(hash, b);
+        return hash != null && hash.length() == 40 && hash.matches("[0-9a-f]+");
     }
 
     /** Reads an emote file into the emotes of the catalog that use it; how many it gave. */
@@ -244,21 +269,18 @@ public final class ClientEngine {
         }
     }
 
-    private void loadIcon(String hash) {
-        byte[] b = read(hash);
-        if (b != null) loadIcon(hash, b);
-    }
-
     private void loadIcon(String hash, byte[] png) {
         BufferedImage img;
         try {
-            img = ImageIO.read(new ByteArrayInputStream(png));
+            // read from memory: ImageIO would otherwise be free to keep a temporary copy on disk
+            img = ImageIO.read(new MemoryCacheImageInputStream(new ByteArrayInputStream(png)));
         } catch (IOException e) {
             img = null;
         }
         if (img == null) return;
         for (Wire.Entry e : catalog.values()) {
             if (!e.icon.equals(hash) || icons.containsKey(e.id)) continue;
+            iconFiles.put(e.id, hash);
             icons.put(
                 e.id,
                 Minecraft.getMinecraft()
@@ -270,14 +292,18 @@ public final class ClientEngine {
     // -- the connection --------------------------------------------------------------------------------------------
 
     private void reset() {
+        controller = null;
+        half = null;
+        key = null;
+        files.clear();
+        wanted.clear();
         helloSent = false;
         hellos = 0;
         inWorld = 0;
         serverHasEngine = false;
         catalog.clear();
         defs.clear();
-        incoming.clear();
-        pieces.clear();
+        download.clear();
         playing.clear();
         Carry.clear();
         EmoteRegistry.replace(new ArrayList<>());
@@ -285,6 +311,7 @@ public final class ClientEngine {
         for (ResourceLocation r : icons.values()) mc.getTextureManager()
             .deleteTexture(r);
         icons.clear();
+        iconFiles.clear();
     }
 
     void notice(String key, String arg) {
@@ -301,6 +328,17 @@ public final class ClientEngine {
             if (helloSent || serverHasEngine) reset();
             return;
         }
+        // A proxy (Velocity, BungeeCord) moving the player to another server does not close the connection: the
+        // client only gets a new "join game", which makes a new player controller (a respawn or a change of world
+        // does not). The new server knows nothing of this client, so everything starts over: a new key, a new hello,
+        // its own catalog. A server without ReMoticons then leaves the wheel empty, as it should.
+        if (controller != mc.playerController) {
+            if (controller != null) {
+                ReMoticons.LOG.info("Joined another server through the proxy; the emotes start over");
+                reset();
+            }
+            controller = mc.playerController;
+        }
         ticks++;
         // Hello once the world is up, again a few times until the server answers (a server without the engine never
         // does, and that is fine). Sent at the very first tick, the integrated server's side of the connection may
@@ -309,7 +347,8 @@ public final class ClientEngine {
         if (!serverHasEngine && hellos < 5 && inWorld >= 20 + hellos * 100) {
             hellos++;
             helloSent = true;
-            send(new Wire.Hello(Wire.PROTOCOL));
+            if (half == null) half = Seal.half();
+            send(new Wire.Hello(Wire.PROTOCOL, half.publicKey()));
         }
         double now = now(0);
         playing.values()
@@ -347,6 +386,7 @@ public final class ClientEngine {
         }
 
         public static void register() {
+            purgeOldCache();
             Events e = new Events();
             Net.channel()
                 .register(e);
@@ -357,4 +397,24 @@ public final class ClientEngine {
     }
 
     private volatile boolean disconnected;
+    /** The player controller of the server joined last (see {@link #tick()}). */
+    private Object controller;
+
+    /**
+     * Deletes the emote files older versions kept on disk ({@code .minecraft/remoticons/cache/}, files named by their
+     * SHA-1), then the folders if they are left empty. Nothing else is touched.
+     */
+    static void purgeOldCache() {
+        File root = new File(Minecraft.getMinecraft().mcDataDir, "remoticons");
+        File cache = new File(root, "cache");
+        File[] list = cache.listFiles();
+        if (list == null) return;
+        int n = 0;
+        for (File f : list) if (f.isFile() && valid(f.getName()) && f.delete()) n++;
+        String[] left = cache.list();
+        if (left != null && left.length == 0) cache.delete();
+        left = root.list();
+        if (left != null && left.length == 0) root.delete();
+        if (n > 0) ReMoticons.LOG.info("Deleted {} emote files kept on disk by an older ReMoticons", n);
+    }
 }

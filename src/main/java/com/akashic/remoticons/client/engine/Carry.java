@@ -54,7 +54,9 @@ public final class Carry {
      * @return the offset, or NaN when he carries nobody
      */
     public static double mountedYOffset(Entity carrier) {
-        if (!(carrier instanceof EntityPlayer)) return Double.NaN;
+        // the client's world only: the integrated server of singleplayer and LAN shares the class, and keeps vanilla
+        if (!(carrier instanceof EntityPlayer) || carrier.worldObj == null || !carrier.worldObj.isRemote)
+            return Double.NaN;
         ClientEngine engine = ClientEngine.INSTANCE;
         Playing p = engine.playing(carrier.getEntityId());
         if (p == null || p.stopping() || !p.carrying(engine.def(p.emote))) return Double.NaN;

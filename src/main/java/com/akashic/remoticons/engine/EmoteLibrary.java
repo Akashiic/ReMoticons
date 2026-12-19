@@ -80,6 +80,13 @@ public final class EmoteLibrary {
         return hash == null ? null : blobs.get(hash);
     }
 
+    /** The bytes of every file and icon together. */
+    public long totalBytes() {
+        long n = 0;
+        for (byte[] b : blobs.values()) n += b.length;
+        return n;
+    }
+
     public List<String> warnings() {
         return warnings;
     }

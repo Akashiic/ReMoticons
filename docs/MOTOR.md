@@ -33,8 +33,8 @@ Na pasta do servidor (onde o `server.jar` roda, ao lado de `server.properties`):
   derrubam nada: o emote com erro fica de fora, os outros entram.
 * Limites: 512 KB por arquivo, 32 MB no total, 1024 emotes, ícone de até 64 KB.
 
-Exemplos prontos (aceno, sentar no chão e carregar no colo) em [`docs/emotes-exemplo/`](emotes-exemplo/): copie a
-pasta inteira para dentro de `emotes_server/` para testar.
+Os emotes não ficam neste repositório nem no jar do cliente: só na pasta do servidor. Os exemplos de teste (aceno,
+sentar no chão e carregar no colo) são guardados fora do GitHub.
 
 ## O arquivo do emote
 
@@ -96,7 +96,7 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
   essas animações usam as suas; os outros usam as do modelo padrão (CC0). O carregado é desenhado no colo pelo
   3D Futura Engine (`CARRY_ON_RIDER`: 0,4 acima e 0,4 à frente dos pés de quem carrega, no giro do corpo dele).
 * **No corpo vanilla**: tocam os quadros do próprio arquivo (`@carrier` com os braços para frente, `@carried` deitado
-  de lado com o `root`). O exemplo é `emotes-exemplo/duplas/colo.animation.json`.
+  de lado com o `root`).
 * **Câmera de quem é carregado:** os olhos ficam 1,35 bloco acima dos pés de quem carrega e 0,4 à frente, então em
   primeira pessoa ele olha para frente por cima dos braços de quem carrega (sem isso a câmera ficava dentro da cabeça
   dele). Feito no cliente pelo `EntityMountedOffsetMixin` (altura e posição do montado só quando é um carregar).

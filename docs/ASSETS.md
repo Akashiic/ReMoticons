@@ -254,23 +254,35 @@ siga este formato que ele entra direto.
 
 ### Formato das animações de emote (se você for fazer alguma)
 
-* **Programa:** Blockbench, projeto do tipo **"Bedrock Entity"** (ou "Generic Model"), usando o **modelo do jogador
-  padrão** (64 x 64, braços largos "Steve"). O mod aplica a mesma animação nos braços finos ("Alex").
+* **Programa:** Blockbench, projeto do tipo **"Bedrock Entity"** (ou "Generic Model"). Abra o modelo-base
+  [`docs/emote-rig/remoticons_player.geo.json`](emote-rig/remoticons_player.geo.json) (*File > Open*): é o jogador
+  padrão (64 x 64, braços largos "Steve") já com os ossos, os pivôs e a hierarquia abaixo. O mod aplica a mesma
+  animação nos braços finos ("Alex") e nos modelos do 3D Futura Engine (a anatomia do Yes Steve Model; detalhes em
+  [`ANATOMIA.md`](ANATOMIA.md)).
 * **Ossos (bones), com estes nomes exatos**, pivôs nos lugares do jogador do Minecraft:
 
-  | Osso | Pivô (em pixels, a partir dos pés) |
-  |---|---|
-  | `body` | 0, 24, 0 |
-  | `head` | 0, 24, 0 |
-  | `right_arm` | -5, 22, 0 |
-  | `left_arm` | 5, 22, 0 |
-  | `right_leg` | -1.9, 12, 0 |
-  | `left_leg` | 1.9, 12, 0 |
-  | `root` (opcional, pai de todos) | 0, 0, 0 |
+  | Osso | Pai | Pivô (em pixels, a partir dos pés) | No modelo YSM |
+  |---|---|---|---|
+  | `root` | (nenhum) | 0, 0, 0 | `Root` |
+  | `body` | `root` | 0, 12, 0 (a cintura) | `UpperBody` |
+  | `head` | `body` | 0, 24, 0 | `Head` |
+  | `right_arm` | `body` | -5, 22, 0 | `RightArm` |
+  | `left_arm` | `body` | 5, 22, 0 | `LeftArm` |
+  | `right_leg` | `root` | -1.9, 12, 0 | `RightLeg` |
+  | `left_leg` | `root` | 1.9, 12, 0 | `LeftLeg` |
 
-  `root` serve para mover o boneco inteiro (pular, girar, deitar). Não crie ossos novos: o 1.7.10 só tem estas partes
-  no jogador.
-* **Canais:** rotação e posição em todos; escala só no `root` (e com cuidado). Sem morph e sem troca de textura.
+  O `body` leva a cabeça e os braços e dobra na cintura (como no YSM); as pernas ficam no `root`, não no `body`.
+  `root` move o boneco inteiro (pular, girar, deitar).
+
+  **Ossos de detalhe (opcionais, só nos modelos YSM):** `right_forearm` / `left_forearm` (cotovelo, pivô ±6, 18, 0),
+  `right_hand` / `left_hand` (pulso, ±6, 12, 0), `right_lower_leg` / `left_lower_leg` (joelho, ±1.9, 6, 0),
+  `right_foot` / `left_foot` (tornozelo, ±1.9, 2, 0). Viram `RightForeArm`, `RightHand`, `RightLowerLeg`,
+  `RightFoot`... no modelo. No jogador vanilla não existem: lá o braço ou a perna inteira faz o movimento, então o
+  emote tem que ficar bom só com os sete ossos de cima. No modelo-base eles aparecem só como pivôs (sem cubo).
+  Outro osso com o nome exato de um osso do modelo (`Hair`, `Tail`, um dedo) também é aceito: mexe só nos modelos que
+  o têm.
+* **Canais:** rotação em todos os ossos; posição só no `root` (e ela ainda não aparece nos modelos YSM, ver
+  `ANATOMIA.md`); escala só no `root` (e com cuidado). Sem morph e sem troca de textura.
 * **Taxa:** chaves em **20 por segundo** (o tique do Minecraft). O mod interpola entre elas a cada quadro, então
   60 fps no jogo ficam suaves. Curvas: linear ou "catmullrom" (as duas o mod entende); "bezier" ainda não.
 * **Exportação:** *File > Export > Export Bedrock Animations* → um arquivo `.animation.json` por emote, com a animação

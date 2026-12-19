@@ -13,6 +13,10 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   `WheelConfig` (`config/remoticons.cfg`, wheel and sound volume), `Sfx` (the UI sounds of `sounds.json`: hover
   cooldown, takes, voice limit; the files are Gabriel's "Horizonte" set, `art/sfx/horizonte/`; the earlier "Eclipse"
   generator `art/sfx/eclipse/build.py` writes over them), `Emotes.play` posts `EmotePlayEvent` (no animations yet).
+* `body/` (pure): the emote skeleton and Yes Steve Model's anatomy (3D Futura Engine): `Bone` (names of the
+  animation files, YSM hierarchy: `body` bends at the waist and carries head and arms), `Rig` (bone names in vanilla
+  and YSM), `BoneNames` (any spelling), `Pose`, `Retarget`. `client/FuturaBridge` reaches futura3d by reflection
+  (`FuturaModels.setBonePose`). Guide in `docs/ANATOMIA.md`; Blockbench template `docs/emote-rig/`.
 * `anim/` (pure): `Ease`, `Spring`, `Particles`, and `Clock` (UI seconds; can be frozen to film the screens frame by
   frame).
 * `client/gui/`: `GuiEmoteWheel`, `GuiEmoteEditor`, `WheelRenderer` (shared by both), `Ui` (every texture path and

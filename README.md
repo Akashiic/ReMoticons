@@ -18,7 +18,7 @@ Mod de emotes para o Minecraft 1.7.10 (Forge 10.13.4.1614).
 
 ## Arte
 
-As telas funcionam sem nenhuma imagem: o que falta é desenhado em código nas cores do design. A lista do que desenhar,
+A arte "Eclipse" (40 texturas) já está no mod; os fontes em camadas estão em `art/eclipse/`. Qualquer textura que faltar é desenhada em código nas cores do design. A lista do que desenhar,
 com tamanhos, medidas e nomes, está em [`docs/ASSETS.md`](docs/ASSETS.md).
 
 ## Build

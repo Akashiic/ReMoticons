@@ -201,6 +201,18 @@ public final class Draw {
 
     public static void texture(ResourceLocation loc, double x, double y, double w, double h, double u0, double v0,
         double u1, double v1) {
+        // Untinted: the font renderer leaves its text colour in the GL state.
+        GL11.glColor4f(1, 1, 1, 1);
+        tinted(loc, x, y, w, h, u0, v0, u1, v1);
+    }
+
+    /** The whole texture multiplied by the current GL colour (white emote icons tinted in code). */
+    public static void tinted(ResourceLocation loc, double x, double y, double w, double h) {
+        tinted(loc, x, y, w, h, 0, 0, 1, 1);
+    }
+
+    public static void tinted(ResourceLocation loc, double x, double y, double w, double h, double u0, double v0,
+        double u1, double v1) {
         Minecraft.getMinecraft()
             .getTextureManager()
             .bindTexture(loc);

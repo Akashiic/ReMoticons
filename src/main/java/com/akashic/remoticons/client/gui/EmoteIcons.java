@@ -29,7 +29,7 @@ public final class EmoteIcons {
                 ((argb >> 8) & 255) / 255f,
                 (argb & 255) / 255f,
                 ((argb >>> 24) & 255) / 255f);
-            Draw.texture(loc, x, y, size, size);
+            Draw.tinted(loc, x, y, size, size);
             GL11.glColor4f(1, 1, 1, 1);
             return;
         }

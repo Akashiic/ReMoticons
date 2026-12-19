@@ -677,6 +677,8 @@ public class GuiEmoteEditor extends GuiScreen {
                     working.clear(pressedSlot);
                     fx.poof(pressedSlot);
                     Sfx.play(Sfx.EDITOR_REMOVE);
+                } else {
+                    Sfx.play(Sfx.EDITOR_INVALID); // let go on the centre: the emote stays where it was
                 }
             } else if (s >= 0) {
                 int was = working.indexOf(pressedId);

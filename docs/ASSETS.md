@@ -237,10 +237,7 @@ A roda é montada em camadas, de baixo para cima: base, fatia destacada, lua, í
 * **Fonte com serifa:** a imagem usa uma fonte com serifa nos títulos e nomes. No 1.7.10 isso pede uma fonte em imagem
   própria (um "font sheet"); dá para fazer, mas é uma etapa à parte. Por enquanto os textos usam a fonte do Minecraft.
   Se quiser, mande a fonte (arquivo .ttf/.otf com licença que permita usar) e eu preparo.
-* **Sons:** já estão no mod (conjunto "Eclipse", 32 arquivos, ver `art/sfx/README.md`). São gerados por código em
-  `art/sfx/eclipse/`; para mudar um, o caminho mais fácil é me pedir. Para trocar por um seu, mande um **.ogg** mono,
-  44,1 kHz, com o mesmo nome do arquivo em `assets/remoticons/sounds/eclipse/`, sem silêncio no começo e com o pico
-  abaixo de -1 dB, e com licença que permita uso comercial.
+* **Sons:** a lista completa (arquivos, durações, variações, clima, volumes e formato) está em `docs/SFX.md`.
 
 ---
 

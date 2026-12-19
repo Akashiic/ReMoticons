@@ -70,13 +70,15 @@ public final class WheelLayout {
 
     /**
      * Reads {@link #toConfig()}; ids not in {@code known} are dropped, so an emote removed from the mod leaves a gap.
+     * With {@code known} null every id is kept: the emotes come from the server, which may not have sent them yet,
+     * and an id the server does not have shows as an empty slot.
      */
     public static WheelLayout fromConfig(String[] entries, List<String> known) {
         WheelLayout l = new WheelLayout();
         if (entries == null) return l;
         for (int i = 0; i < SLOTS && i < entries.length; i++) {
             String id = entries[i] == null ? "" : entries[i].trim();
-            if (!id.isEmpty() && known.contains(id)) l.set(i, id);
+            if (!id.isEmpty() && (known == null || known.contains(id))) l.set(i, id);
         }
         return l;
     }

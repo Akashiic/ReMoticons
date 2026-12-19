@@ -1,7 +1,6 @@
 package com.akashic.remoticons.client.gui;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
@@ -17,13 +16,15 @@ public final class EmoteIcons {
 
     private EmoteIcons() {}
 
+    /** The icon the server sent, else the mod's own for that id. */
     public static ResourceLocation of(Emote e) {
-        return new ResourceLocation(ReMoticons.MODID, e.iconPath());
+        ResourceLocation sent = com.akashic.remoticons.client.engine.ClientEngine.INSTANCE.icon(e.id());
+        return sent != null ? sent : new ResourceLocation(ReMoticons.MODID, e.iconPath());
     }
 
     public static void draw(Emote e, double x, double y, double size, int argb) {
         ResourceLocation loc = of(e);
-        if (Ui.has(loc)) {
+        if (com.akashic.remoticons.client.engine.ClientEngine.INSTANCE.icon(e.id()) != null || Ui.has(loc)) {
             Draw.glColor(argb);
             Draw.tinted(loc, x, y, size, size);
             GL11.glColor4f(1, 1, 1, 1);
@@ -33,7 +34,7 @@ public final class EmoteIcons {
         // A little figure: head and body, in the tint, with the initial beside it would be too small; the initial
         // alone reads better at GUI sizes.
         Draw.disc(cx, cy, size * 0.42, argb);
-        String name = I18n.format(e.nameKey());
+        String name = com.akashic.remoticons.client.Emotes.name(e);
         String initial = name.isEmpty() ? "?" : name.substring(0, 1);
         int bg = (argb & 0xFFFFFF) == (Ui.TEXT & 0xFFFFFF) ? Ui.CREAM : Ui.NAVY;
         Draw.centeredText(Minecraft.getMinecraft().fontRenderer, initial, cx, cy - 3.5, size, bg, false);

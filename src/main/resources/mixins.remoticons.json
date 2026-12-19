@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8.5-GTNH",
+  "package": "com.akashic.remoticons.mixin.mixins",
+  "refmap": "mixins.remoticons.refmap.json",
+  "target": "@env(DEFAULT)",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [],
+  "client": [
+    "client.ModelBipedEmoteMixin"
+  ],
+  "server": []
+}

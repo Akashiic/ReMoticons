@@ -281,13 +281,13 @@ siga este formato que ele entra direto.
   emote tem que ficar bom só com os sete ossos de cima. No modelo-base eles aparecem só como pivôs (sem cubo).
   Outro osso com o nome exato de um osso do modelo (`Hair`, `Tail`, um dedo) também é aceito: mexe só nos modelos que
   o têm.
-* **Canais:** rotação em todos os ossos; posição só no `root` (e ela ainda não aparece nos modelos YSM, ver
-  `ANATOMIA.md`); escala só no `root` (e com cuidado). Sem morph e sem troca de textura.
+* **Canais:** rotação em todos os ossos; posição só no `root`. Escala ainda não é lida. Sem morph e sem troca de textura.
 * **Taxa:** chaves em **20 por segundo** (o tique do Minecraft). O mod interpola entre elas a cada quadro, então
   60 fps no jogo ficam suaves. Curvas: linear ou "catmullrom" (as duas o mod entende); "bezier" ainda não.
 * **Exportação:** *File > Export > Export Bedrock Animations* → um arquivo `.animation.json` por emote, com a animação
-  chamada `animation.remoticons.<id>` (por exemplo `animation.remoticons.dance`). Caminho no mod:
-  `assets/remoticons/animations/<id>.animation.json`.
+  chamada `animation.remoticons.<id>` (por exemplo `animation.remoticons.dance`). O arquivo vai para a pasta
+  `remoticons/emotes_server/` do servidor (subpastas à vontade), não para dentro do mod: ver [`MOTOR.md`](MOTOR.md),
+  que também explica os emotes de dois ou mais jogadores (`@papel`).
 * **Laço:** marque "Loop" nos emotes que ficam até o jogador se mexer (dançar, sentar, deitar, pensar); deixe sem laço
   os de uma vez só (acenar, aplaudir, sim, não, comemorar, rir, pular, girar, vitória). Nos de laço, o primeiro e o
   último quadro precisam ser iguais.

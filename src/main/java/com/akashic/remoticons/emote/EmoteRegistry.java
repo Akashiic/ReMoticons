@@ -6,20 +6,27 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The emotes the player owns, in the order "Meus emotes" shows them. */
+/**
+ * The emotes the player can use, in the order "Meus emotes" shows them: the ones the server sent (its catalog). Empty
+ * on a server without the emote engine.
+ */
 public final class EmoteRegistry {
 
-    /** The built-in emotes, in display order. */
+    /**
+     * The emotes the mod has an icon and a name for, in display order (a server emote with one of these ids uses them).
+     */
     public static final String[] BUILT_IN = { "laugh", "think", "wave", "jump", "clap", "sit", "spin", "victory",
         "dance", "yes", "no", "lie", "cheer" };
 
     private static final Map<String, Emote> EMOTES = new LinkedHashMap<>();
 
-    static {
-        for (String id : BUILT_IN) register(new Emote(id));
-    }
-
     private EmoteRegistry() {}
+
+    /** Puts the server's emotes in place of the ones there were. */
+    public static synchronized void replace(List<Emote> emotes) {
+        EMOTES.clear();
+        for (Emote e : emotes) EMOTES.put(e.id(), e);
+    }
 
     public static synchronized void register(Emote emote) {
         EMOTES.put(emote.id(), emote);

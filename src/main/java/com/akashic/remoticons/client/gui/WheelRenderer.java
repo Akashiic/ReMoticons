@@ -174,7 +174,7 @@ public final class WheelRenderer {
             Draw.alpha = (float) (keep * Math.min(1, intro));
             EmoteIcons.draw(e, -icon / 2, -icon * 0.8, icon, tint);
             double chord = 2 * LABEL * r * Math.sin(Math.toRadians(STEP / 2)) * 0.95 / Math.max(1, scale);
-            Draw.centeredText(font, I18n.format(e.nameKey()), 0, icon * 0.3, chord, tint, false);
+            Draw.centeredText(font, com.akashic.remoticons.client.Emotes.name(e), 0, icon * 0.3, chord, tint, false);
             Draw.alpha = keep;
             GL11.glPopMatrix();
         }

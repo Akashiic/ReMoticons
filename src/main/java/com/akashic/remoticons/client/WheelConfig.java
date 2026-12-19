@@ -1,16 +1,12 @@
 package com.akashic.remoticons.client;
 
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.config.Property;
 
 import org.lwjgl.input.Keyboard;
 
-import com.akashic.remoticons.emote.Emote;
-import com.akashic.remoticons.emote.EmoteRegistry;
 import com.akashic.remoticons.wheel.WheelLayout;
 
 /** The player's wheel, kept in {@code config/remoticons.cfg} on the client. */
@@ -28,7 +24,7 @@ public final class WheelConfig {
     public static void load(File file) {
         config = new Configuration(file);
         Property p = slots();
-        wheel = WheelLayout.fromConfig(p.getStringList(), knownIds());
+        wheel = WheelLayout.fromConfig(p.getStringList(), null);
         soundVolume = (float) config
             .get(
                 "sound",
@@ -118,11 +114,5 @@ public final class WheelConfig {
             WheelLayout.DEFAULT,
             "Emote ids on the wheel, from the top slot clockwise; empty for an empty slot. Edited in game with the "
                 + "button in the middle of the wheel.");
-    }
-
-    private static List<String> knownIds() {
-        List<String> ids = new ArrayList<>();
-        for (Emote e : EmoteRegistry.all()) ids.add(e.id());
-        return ids;
     }
 }

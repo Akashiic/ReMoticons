@@ -1,66 +1,157 @@
 package com.akashic.remoticons.client;
 
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Random;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.ISound;
 import net.minecraft.client.audio.PositionedSound;
+import net.minecraft.client.audio.SoundHandler;
 import net.minecraft.util.ResourceLocation;
 
 /**
- * The interface's sounds ({@code assets/remoticons/sounds.json}). They are not placed in the world and play at the
- * volume given here, times {@link WheelConfig#soundVolume()} and the game's master volume. A missing sound only
- * logs a warning in the game.
+ * The Eclipse sound set of the wheel and the editor ({@code assets/remoticons/sounds.json}, made offline by
+ * {@code art/sfx/eclipse}). Everything here is client-side: sounds are played where the player is, never sent.
+ *
+ * <p>
+ * The files carry their own loudness, so they play at {@link WheelConfig#soundVolume()}; the game's Master and Players
+ * sliders apply on top ({@code "category": "player"}). The wheel's slots each ring their own note, in two takes that
+ * alternate; the editor's cards pick one of five touches, never the same twice in a row. A hover waits out a short
+ * cooldown (the last slot the cursor rests on still sounds), at most three hover sounds ring at once, and the same
+ * event is never started twice within a few milliseconds.
  */
 public final class Sfx {
 
-    public static final String WHEEL_OPEN = "wheel.open";
-    public static final String WHEEL_CLOSE = "wheel.close";
-    public static final String WHEEL_HOVER = "wheel.hover";
-    public static final String WHEEL_CENTER = "wheel.center";
-    public static final String WHEEL_USE = "wheel.use";
-    public static final String EDITOR_OPEN = "editor.open";
-    public static final String EDITOR_CLOSE = "editor.close";
-    public static final String EDITOR_HOVER = "editor.hover";
-    public static final String EDITOR_PICK = "editor.pick";
-    public static final String EDITOR_DROP = "editor.drop";
-    public static final String EDITOR_REMOVE = "editor.remove";
-    public static final String EDITOR_SAVE = "editor.save";
+    public static final String WHEEL_OPEN = "eclipse.wheel_open";
+    public static final String WHEEL_CLOSE = "eclipse.wheel_close";
+    public static final String CENTER_HOVER = "eclipse.center_hover";
+    public static final String EMOTE_USE = "eclipse.emote_use";
+    public static final String EDITOR_OPEN = "eclipse.editor_open";
+    public static final String EDITOR_PICKUP = "eclipse.editor_pickup";
+    public static final String EDITOR_DROP = "eclipse.editor_drop";
+    public static final String EDITOR_REMOVE = "eclipse.editor_remove";
+    public static final String EDITOR_SAVE = "eclipse.editor_save";
+    public static final String EDITOR_CANCEL = "eclipse.editor_cancel";
+    public static final String EDITOR_INVALID = "eclipse.editor_invalid";
 
-    /** Semitones of a major pentatonic scale: the wheel's slots ring up it, from the top slot clockwise. */
-    private static final int[] PENTATONIC = { 0, 2, 4, 7, 9, 12, 14, 16 };
+    static final int SLOTS = 8;
+    static final int EDITOR_HOVERS = 5;
+    /** The wheel's hover: shortest gap between two, in milliseconds. */
+    static final long WHEEL_HOVER_GAP = 55;
+    static final long EDITOR_HOVER_GAP = 45;
+    /** The same event started again this soon is a duplicate. */
+    static final long DUPLICATE_GAP = 30;
+    static final int HOVER_VOICES = 3;
 
     private static final Random RANDOM = new Random();
+    private static final Map<String, Long> lastStart = new HashMap<>();
+    private static final ArrayDeque<ISound> hoverVoices = new ArrayDeque<>();
+    private static final boolean[] slotTake = new boolean[SLOTS];
+    private static long lastWheelHover = Long.MIN_VALUE / 2, lastEditorHover = Long.MIN_VALUE / 2;
+    private static int pendingSlot = -1;
+    private static int lastEditorVariant = -1;
+
+    static {
+        for (int i = 0; i < SLOTS; i++) slotTake[i] = RANDOM.nextBoolean();
+    }
 
     private Sfx() {}
 
-    /** Plays a sound at a volume and a pitch (0.5 to 2, as the sound system allows). */
-    public static void play(String event, float volume, float pitch) {
-        float v = volume * WheelConfig.soundVolume();
-        if (v <= 0) return;
-        Minecraft.getMinecraft()
-            .getSoundHandler()
-            .playSound(new UiSound(new ResourceLocation("remoticons", event), v, pitch));
+    private static boolean on() {
+        return WheelConfig.soundEnabled() && WheelConfig.soundVolume() > 0;
     }
 
-    /** Plays a sound with its pitch moved at random by up to {@code spread} either way, so repeats don't drone. */
-    public static void vary(String event, float volume, float pitch, float spread) {
-        play(event, volume, pitch * (1 + (RANDOM.nextFloat() * 2 - 1) * spread));
+    private static long now() {
+        return Minecraft.getSystemTime();
     }
 
-    /** Pitch of a wheel slot: a note of the pentatonic scale, so sweeping the wheel plays a run. */
-    public static float slotPitch(int slot) {
-        int step = PENTATONIC[Math.floorMod(slot, PENTATONIC.length)];
-        return (float) (0.75 * Math.pow(2, step / 12.0));
+    /** Plays an event once (a repeat within {@link #DUPLICATE_GAP} ms is dropped); returns the sound, or null. */
+    public static ISound play(String event) {
+        if (!on()) return null;
+        long t = now();
+        Long last = lastStart.get(event);
+        if (last != null && t - last < DUPLICATE_GAP) return null;
+        lastStart.put(event, t);
+        ISound s = new UiSound(new ResourceLocation("remoticons", event), WheelConfig.soundVolume());
+        handler().playSound(s);
+        return s;
     }
 
-    /** A sound heard the same wherever the player stands. */
+    /** The cursor came onto a slot of the wheel. Within the cooldown it is remembered and played by {@link #update}. */
+    public static void wheelHover(int slot) {
+        if (slot < 0 || slot >= SLOTS) return;
+        if (now() - lastWheelHover < WHEEL_HOVER_GAP) {
+            pendingSlot = slot;
+            return;
+        }
+        ringSlot(slot);
+    }
+
+    /**
+     * Called each frame with the slot under the cursor (or a negative value): plays a held-back hover if the cursor
+     * is still on its slot once the cooldown is over. One comparison when nothing waits.
+     */
+    public static void update(int hoveredSlot) {
+        if (pendingSlot < 0) return;
+        if (pendingSlot != hoveredSlot) {
+            pendingSlot = -1;
+            return;
+        }
+        if (now() - lastWheelHover >= WHEEL_HOVER_GAP) ringSlot(pendingSlot);
+    }
+
+    private static void ringSlot(int slot) {
+        pendingSlot = -1;
+        lastWheelHover = now();
+        slotTake[slot] = !slotTake[slot];
+        voice(play("eclipse.wheel_hover." + slot + (slotTake[slot] ? ".a" : ".b")));
+    }
+
+    /** The mouse came onto a card or a button of the editor. */
+    public static void editorHover() {
+        long t = now();
+        if (t - lastEditorHover < EDITOR_HOVER_GAP) return;
+        lastEditorHover = t;
+        int v = RANDOM.nextInt(EDITOR_HOVERS - 1);
+        if (v >= lastEditorVariant && lastEditorVariant >= 0) v++;
+        lastEditorVariant = v;
+        voice(play("eclipse.editor_hover." + v));
+    }
+
+    /** Keeps at most {@link #HOVER_VOICES} hover sounds ringing; the oldest is let go. */
+    private static void voice(ISound s) {
+        if (s == null) return;
+        hoverVoices.addLast(s);
+        while (hoverVoices.size() > HOVER_VOICES) stop(hoverVoices.removeFirst());
+    }
+
+    /** Silences the hovers still ringing and forgets a waiting one: a bigger gesture (use, close, open) takes over. */
+    public static void stopHovers() {
+        pendingSlot = -1;
+        while (!hoverVoices.isEmpty()) stop(hoverVoices.removeFirst());
+    }
+
+    /** Stops a sound if it still plays. */
+    public static void stop(ISound s) {
+        if (s == null) return;
+        SoundHandler h = handler();
+        if (h.isSoundPlaying(s)) h.stopSound(s);
+    }
+
+    private static SoundHandler handler() {
+        return Minecraft.getMinecraft()
+            .getSoundHandler();
+    }
+
+    /** A sound heard the same wherever the player stands, at the file's own loudness times the configured volume. */
     private static final class UiSound extends PositionedSound {
 
-        UiSound(ResourceLocation location, float volume, float pitch) {
+        UiSound(ResourceLocation location, float volume) {
             super(location);
             this.volume = volume;
-            this.field_147663_c = pitch;
+            this.field_147663_c = 1F;
             this.field_147666_i = ISound.AttenuationType.NONE;
         }
     }

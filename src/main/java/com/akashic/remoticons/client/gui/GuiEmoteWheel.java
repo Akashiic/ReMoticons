@@ -43,7 +43,7 @@ public class GuiEmoteWheel extends GuiScreen {
         // initGui runs again when the window is resized: the wheel chimes once.
         if (!sounded) {
             sounded = true;
-            Sfx.play(Sfx.WHEEL_OPEN, 0.55F, 1F);
+            Sfx.play(Sfx.WHEEL_OPEN);
         }
     }
 
@@ -78,8 +78,9 @@ public class GuiEmoteWheel extends GuiScreen {
         double dt = Math.max(0, Math.min(0.05, now - last));
         last = now;
         int at = hit(mouseX, mouseY);
-        if (at != hovered && (at == WheelGeometry.CENTER || emoteAt(at) != null)) tick(at);
+        if (at != hovered) tick(at);
         hovered = at;
+        Sfx.update(emoteAt(hovered) != null ? hovered : -1);
         // Read before drawing, acted on after: this frame still shows the wheel, the next one its afterglow.
         boolean letGo = !done && !keyHeld();
         fx.update(now, dt, hovered, emoteAt(hovered) != null ? hovered : -1);
@@ -143,10 +144,10 @@ public class GuiEmoteWheel extends GuiScreen {
         return KeyHandler.isWheelKeyDown();
     }
 
-    /** The cursor came onto a slot or the centre: each slot rings its own note, so a sweep plays a run. */
+    /** The cursor moved to another part of the wheel: a slot with an emote rings its star, the centre its sun. */
     private void tick(int at) {
-        if (at == WheelGeometry.CENTER) Sfx.play(Sfx.WHEEL_CENTER, 0.45F, 1F);
-        else Sfx.play(Sfx.WHEEL_HOVER, 0.32F, Sfx.slotPitch(at));
+        if (at == WheelGeometry.CENTER) Sfx.play(Sfx.CENTER_HOVER);
+        else if (emoteAt(at) != null) Sfx.wheelHover(at);
     }
 
     /** The key was let go: use the emote under the cursor, if any, and go back to the game. */
@@ -156,11 +157,13 @@ public class GuiEmoteWheel extends GuiScreen {
         WheelAfterglow.start(layout, fx, e != null ? hovered : -1, width, height, radius());
         mc.displayGuiScreen(null);
         mc.setIngameFocus();
+        // One sound for the way out: the wish granted, or the moon fading; never both.
+        Sfx.stopHovers();
         if (e != null) {
-            Sfx.vary(Sfx.WHEEL_USE, 0.7F, 1F, 0.03F);
+            Sfx.play(Sfx.EMOTE_USE);
             Emotes.play(e);
         } else {
-            Sfx.play(Sfx.WHEEL_CLOSE, 0.4F, 1F);
+            Sfx.play(Sfx.WHEEL_CLOSE);
         }
     }
 
@@ -169,7 +172,8 @@ public class GuiEmoteWheel extends GuiScreen {
         int at = hit(mouseX, mouseY);
         if (button == 0 && at == WheelGeometry.CENTER) {
             done = true;
-            Sfx.play(Sfx.EDITOR_OPEN, 0.6F, 1F);
+            Sfx.stopHovers();
+            Sfx.play(Sfx.EDITOR_OPEN);
             mc.displayGuiScreen(new GuiEmoteEditor());
         } else if (button == 0 && emoteAt(at) != null) {
             hovered = at;

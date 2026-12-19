@@ -237,10 +237,12 @@ A roda é montada em camadas, de baixo para cima: base, fatia destacada, lua, í
 * **Fonte com serifa:** a imagem usa uma fonte com serifa nos títulos e nomes. No 1.7.10 isso pede uma fonte em imagem
   própria (um "font sheet"); dá para fazer, mas é uma etapa à parte. Por enquanto os textos usam a fonte do Minecraft.
   Se quiser, mande a fonte (arquivo .ttf/.otf com licença que permita usar) e eu preparo.
-* **Sons:** abrir a roda, passar o mouse numa fatia, usar o emote, soltar um emote na roda, salvar. Formato **.ogg**,
-  mono, curtos (menos de 1 segundo). Hoje o mod usa o clique dos botões do Minecraft ao passar de uma fatia para outra.
-  Nomes sugeridos: `sounds/wheel_open.ogg`, `sounds/wheel_hover.ogg`, `sounds/emote_use.ogg`, `sounds/editor_drop.ogg`,
-  `sounds/editor_save.ogg` (em `assets/remoticons/`).
+* **Sons:** já estão no mod (12 sons, tema cristal e lua, ver `art/sfx/README.md`). Para trocar algum, mande um
+  **.ogg** mono, 44,1 kHz, com o mesmo nome do arquivo em `assets/remoticons/sounds/` (`wheel/open.ogg`,
+  `wheel/close.ogg`, `wheel/hover.ogg`, `wheel/center_hover.ogg`, `wheel/use.ogg`, `editor/open.ogg`,
+  `editor/close.ogg`, `editor/hover.ogg`, `editor/pick.ogg`, `editor/drop.ogg`, `editor/remove.ogg`,
+  `editor/save.ogg`), sem silêncio no começo e com o pico perto de -1 dB. O som de passar pelas fatias (`wheel/hover`)
+  é tocado em 8 notas diferentes pelo código, então ele deve ser **uma nota só, limpa**, de preferência em Mi (E).
 
 ---
 

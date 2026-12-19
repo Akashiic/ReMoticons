@@ -16,6 +16,7 @@ public final class WheelConfig {
 
     private static Configuration config;
     private static WheelLayout wheel = WheelLayout.defaults();
+    private static float soundVolume = 1F;
 
     private WheelConfig() {}
 
@@ -23,12 +24,27 @@ public final class WheelConfig {
         config = new Configuration(file);
         Property p = slots();
         wheel = WheelLayout.fromConfig(p.getStringList(), knownIds());
+        soundVolume = (float) config
+            .get(
+                "sound",
+                "volume",
+                1.0,
+                "Volume of the wheel's and the editor's sounds, from 0 (silent) to 1. The game's master volume still "
+                    + "applies.",
+                0.0,
+                1.0)
+            .getDouble();
         if (config.hasChanged()) config.save();
     }
 
     /** A copy of the wheel, for the editor to change. */
     public static WheelLayout wheel() {
         return wheel.copy();
+    }
+
+    /** Volume of the interface sounds, 0 to 1. */
+    public static float soundVolume() {
+        return soundVolume;
     }
 
     public static void save(WheelLayout layout) {

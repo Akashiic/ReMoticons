@@ -1,8 +1,6 @@
 package com.akashic.remoticons.client.gui;
 
-import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -12,6 +10,7 @@ import com.akashic.remoticons.anim.Clock;
 import com.akashic.remoticons.anim.Ease;
 import com.akashic.remoticons.client.Emotes;
 import com.akashic.remoticons.client.KeyHandler;
+import com.akashic.remoticons.client.Sfx;
 import com.akashic.remoticons.client.WheelConfig;
 import com.akashic.remoticons.emote.Emote;
 import com.akashic.remoticons.emote.EmoteRegistry;
@@ -35,11 +34,17 @@ public class GuiEmoteWheel extends GuiScreen {
     private int bottomHintKey;
     private double bottomHintAt = openedAt;
     private boolean done;
+    private boolean sounded;
 
     @Override
     public void initGui() {
         // The cursor starts on the centre button, where nothing is chosen.
         Mouse.setCursorPosition(mc.displayWidth / 2, mc.displayHeight / 2);
+        // initGui runs again when the window is resized: the wheel chimes once.
+        if (!sounded) {
+            sounded = true;
+            Sfx.play(Sfx.WHEEL_OPEN, 0.55F, 1F);
+        }
     }
 
     private double radius() {
@@ -73,7 +78,7 @@ public class GuiEmoteWheel extends GuiScreen {
         double dt = Math.max(0, Math.min(0.05, now - last));
         last = now;
         int at = hit(mouseX, mouseY);
-        if (at != hovered && (at == WheelGeometry.CENTER || emoteAt(at) != null)) tick(at == WheelGeometry.CENTER);
+        if (at != hovered && (at == WheelGeometry.CENTER || emoteAt(at) != null)) tick(at);
         hovered = at;
         // Read before drawing, acted on after: this frame still shows the wheel, the next one its afterglow.
         boolean letGo = !done && !keyHeld();
@@ -138,10 +143,10 @@ public class GuiEmoteWheel extends GuiScreen {
         return KeyHandler.isWheelKeyDown();
     }
 
-    private void tick(boolean center) {
-        mc.getSoundHandler()
-            .playSound(
-                PositionedSoundRecord.func_147674_a(new ResourceLocation("gui.button.press"), center ? 1.6F : 2.0F));
+    /** The cursor came onto a slot or the centre: each slot rings its own note, so a sweep plays a run. */
+    private void tick(int at) {
+        if (at == WheelGeometry.CENTER) Sfx.play(Sfx.WHEEL_CENTER, 0.45F, 1F);
+        else Sfx.play(Sfx.WHEEL_HOVER, 0.32F, Sfx.slotPitch(at));
     }
 
     /** The key was let go: use the emote under the cursor, if any, and go back to the game. */
@@ -151,7 +156,12 @@ public class GuiEmoteWheel extends GuiScreen {
         WheelAfterglow.start(layout, fx, e != null ? hovered : -1, width, height, radius());
         mc.displayGuiScreen(null);
         mc.setIngameFocus();
-        if (e != null) Emotes.play(e);
+        if (e != null) {
+            Sfx.vary(Sfx.WHEEL_USE, 0.7F, 1F, 0.03F);
+            Emotes.play(e);
+        } else {
+            Sfx.play(Sfx.WHEEL_CLOSE, 0.4F, 1F);
+        }
     }
 
     @Override
@@ -159,6 +169,7 @@ public class GuiEmoteWheel extends GuiScreen {
         int at = hit(mouseX, mouseY);
         if (button == 0 && at == WheelGeometry.CENTER) {
             done = true;
+            Sfx.play(Sfx.EDITOR_OPEN, 0.6F, 1F);
             mc.displayGuiScreen(new GuiEmoteEditor());
         } else if (button == 0 && emoteAt(at) != null) {
             hovered = at;

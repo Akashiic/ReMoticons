@@ -1,0 +1,14 @@
+{
+  "wheel.open": { "category": "master", "sounds": [ "remoticons:wheel/open" ] },
+  "wheel.close": { "category": "master", "sounds": [ "remoticons:wheel/close" ] },
+  "wheel.hover": { "category": "master", "sounds": [ "remoticons:wheel/hover" ] },
+  "wheel.center": { "category": "master", "sounds": [ "remoticons:wheel/center_hover" ] },
+  "wheel.use": { "category": "master", "sounds": [ "remoticons:wheel/use" ] },
+  "editor.open": { "category": "master", "sounds": [ "remoticons:editor/open" ] },
+  "editor.close": { "category": "master", "sounds": [ "remoticons:editor/close" ] },
+  "editor.hover": { "category": "master", "sounds": [ "remoticons:editor/hover" ] },
+  "editor.pick": { "category": "master", "sounds": [ "remoticons:editor/pick" ] },
+  "editor.drop": { "category": "master", "sounds": [ "remoticons:editor/drop" ] },
+  "editor.remove": { "category": "master", "sounds": [ "remoticons:editor/remove" ] },
+  "editor.save": { "category": "master", "sounds": [ "remoticons:editor/save" ] }
+}

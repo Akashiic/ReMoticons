@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
@@ -20,6 +19,7 @@ import com.akashic.remoticons.anim.Clock;
 import com.akashic.remoticons.anim.Ease;
 import com.akashic.remoticons.anim.Particles;
 import com.akashic.remoticons.anim.Spring;
+import com.akashic.remoticons.client.Sfx;
 import com.akashic.remoticons.client.WheelConfig;
 import com.akashic.remoticons.emote.Emote;
 import com.akashic.remoticons.emote.EmoteRegistry;
@@ -76,6 +76,8 @@ public class GuiEmoteEditor extends GuiScreen {
     private double trailDebt;
     /** Emote picked by a click, waiting for a click on a slot. */
     private String selectedId;
+    /** The tile under the mouse in the last frame, so its sound plays once when the mouse arrives. */
+    private String lastHoverTile;
 
     @Override
     public void initGui() {
@@ -406,6 +408,11 @@ public class GuiEmoteEditor extends GuiScreen {
         int cols = columnsShown(), rows = visibleRows();
         int left = gridLeft();
         int hoveredTile = dragging ? -1 : tileAt(mouseX, mouseY);
+        String hoveredId = hoveredTile >= 0 && hoveredTile < list.size() ? list.get(hoveredTile)
+            .id() : null;
+        if (hoveredId != null && !hoveredId.equals(lastHoverTile) && !closing())
+            Sfx.vary(Sfx.EDITOR_HOVER, 0.25F, 1F, 0.06F);
+        lastHoverTile = hoveredId;
         for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) {
             int i = (r + scroll) * cols + c;
             if (i >= list.size()) break;
@@ -589,7 +596,7 @@ public class GuiEmoteEditor extends GuiScreen {
             if (s >= 0 && working.get(s) != null) {
                 working.clear(s);
                 fx.poof(s);
-                sound(0.8F);
+                Sfx.vary(Sfx.EDITOR_REMOVE, 0.55F, 1F, 0.04F);
             }
             selectedId = null;
             return;
@@ -646,6 +653,7 @@ public class GuiEmoteEditor extends GuiScreen {
             && Math.abs(x - pressX) + Math.abs(y - pressY) > DRAG_THRESHOLD) {
             dragging = true;
             selectedId = null;
+            Sfx.vary(Sfx.EDITOR_PICK, 0.5F, 1F, 0.04F);
             ghostX.snap(x);
             ghostY.snap(y);
         }
@@ -661,36 +669,32 @@ public class GuiEmoteEditor extends GuiScreen {
                     working.swap(pressedSlot, s);
                     fx.pop(s);
                     if (working.get(pressedSlot) != null) fx.pop(pressedSlot);
-                    sound(1.4F);
+                    Sfx.vary(Sfx.EDITOR_DROP, 0.6F, 1F, 0.03F);
                 } else if (s == WheelGeometry.NONE) {
                     working.clear(pressedSlot);
                     fx.poof(pressedSlot);
-                    sound(0.8F);
+                    Sfx.vary(Sfx.EDITOR_REMOVE, 0.55F, 1F, 0.04F);
                 }
             } else if (s >= 0) {
                 int was = working.indexOf(pressedId);
                 working.set(s, pressedId);
                 fx.pop(s);
                 if (was >= 0 && was != s && working.get(was) != null) fx.pop(was);
-                sound(1.4F);
+                Sfx.vary(Sfx.EDITOR_DROP, 0.6F, 1F, 0.03F);
             }
         } else if (pressedSlot < 0 && pressedId != null) {
             // A click on a tile picks it; a click on the same tile again lets it go.
             selectedId = pressedId.equals(selectedId) ? null : pressedId;
+            Sfx.vary(Sfx.EDITOR_PICK, 0.5F, selectedId != null ? 1F : 0.85F, 0.03F);
         } else if (pressedSlot >= 0 && selectedId != null) {
             working.set(pressedSlot, selectedId);
             fx.pop(pressedSlot);
-            sound(1.4F);
+            Sfx.vary(Sfx.EDITOR_DROP, 0.6F, 1F, 0.03F);
             selectedId = null;
         }
         pressedId = null;
         pressedSlot = -1;
         dragging = false;
-    }
-
-    private void sound(float pitch) {
-        mc.getSoundHandler()
-            .playSound(PositionedSoundRecord.func_147674_a(new ResourceLocation("gui.button.press"), pitch));
     }
 
     @Override
@@ -729,6 +733,8 @@ public class GuiEmoteEditor extends GuiScreen {
         if (closing()) return;
         if (save) WheelConfig.save(working);
         closingAt = Clock.now();
+        if (save) Sfx.play(Sfx.EDITOR_SAVE, 0.7F, 1F);
+        else Sfx.play(Sfx.EDITOR_CLOSE, 0.5F, 1F);
     }
 
     private void finishClose() {

@@ -1,0 +1,34 @@
+remoticons.key.category=ReMoticons
+remoticons.key.wheel=Emote wheel (hold)
+
+remoticons.wheel.hold=%s Hold to choose
+remoticons.wheel.release=Release %s to use
+remoticons.wheel.click_to_edit=Click to edit
+remoticons.wheel.empty=Empty slot: click the middle to edit
+remoticons.wheel.edit=Edit wheel
+remoticons.wheel.used=Emote: %s
+
+remoticons.editor.title=Organize emotes
+remoticons.editor.wheel=My wheel
+remoticons.editor.emotes=My emotes
+remoticons.editor.search=Search emote
+remoticons.editor.none=No emote found
+remoticons.editor.hint=Drag an emote onto the wheel
+remoticons.editor.hint_selected=Now click a slot of the wheel
+remoticons.editor.hint_slot=Drag to move, right-click to remove
+remoticons.editor.cancel=Cancel
+remoticons.editor.save=Save
+
+remoticons.emote.laugh=Laugh
+remoticons.emote.think=Think
+remoticons.emote.wave=Wave
+remoticons.emote.jump=Jump
+remoticons.emote.clap=Clap
+remoticons.emote.sit=Sit
+remoticons.emote.spin=Spin
+remoticons.emote.victory=Victory
+remoticons.emote.dance=Dance
+remoticons.emote.yes=Yes
+remoticons.emote.no=No
+remoticons.emote.lie=Lie down
+remoticons.emote.cheer=Cheer

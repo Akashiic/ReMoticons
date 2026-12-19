@@ -3,6 +3,7 @@ package com.akashic.remoticons;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 
@@ -18,10 +19,10 @@ class WheelLayoutTest {
         WheelLayout l = WheelLayout.defaults();
         assertEquals("dance", l.get(0));
         assertEquals("wave", l.get(7));
-        for (String id : WheelLayout.DEFAULT) assertEquals(
-            id,
-            EmoteRegistry.get(id)
-                .id());
+        for (String id : WheelLayout.DEFAULT) assertTrue(
+            Arrays.asList(EmoteRegistry.BUILT_IN)
+                .contains(id),
+            id);
     }
 
     @Test

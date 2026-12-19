@@ -1,0 +1,116 @@
+# O motor de emotes
+
+Como o YSM faz com os modelos: **os emotes ficam só no servidor**. Quem entra recebe a lista, o cliente baixa os
+arquivos que ainda não tem (guardados por hash, então só baixa de novo o que mudou) e passa a tocar. O servidor
+confere cada uso e avisa os jogadores por perto, que veem o emote também. Quem entra sem o mod continua entrando
+(só não vê os emotes); um cliente com o mod num servidor sem ele também entra (a roda fica vazia e avisa).
+
+O código: `engine/` (puro, testado em `EngineTest` e `SessionsTest`), `server/` (`ServerEngine`, `ServerConfig`,
+`EmoteCommand`), `client/engine/` e o mixin `mixin/mixins/client/ModelBipedEmoteMixin`.
+
+## Onde ficam os emotes
+
+Na pasta do servidor (onde o `server.jar` roda, ao lado de `server.properties`):
+
+```
+<pasta do servidor>/remoticons/emotes_server/
+├─ solo/
+│  ├─ acenar.animation.json
+│  ├─ sentar.animation.json
+│  ├─ sentar.emote.json      (opcional: o nome na roda)
+│  └─ sit.png                (opcional: o ícone)
+└─ duplas/
+   ├─ colo.animation.json
+   └─ colo.emote.json
+```
+
+* A pasta é **criada sozinha** na primeira vez que o servidor sobe.
+* **Subpastas são lidas** (até 16 níveis), então dá para organizar como quiser: `solo/`, `duplas/`, `danças/`... A
+  pasta não muda o nome do emote; só serve para organizar. Arquivos e pastas que começam com `.` são pulados.
+* O caminho pode ser mudado em `config/remoticons-server.cfg` (`folder`).
+* Depois de mexer na pasta: `/remoticons reload` (ou `/emotes reload`, só op) lê tudo de novo e manda a lista nova a
+  quem está online. `/remoticons list` mostra o que foi lido. Arquivos com problema vão para o log do servidor e não
+  derrubam nada: o emote com erro fica de fora, os outros entram.
+* Limites: 512 KB por arquivo, 32 MB no total, 1024 emotes, ícone de até 64 KB.
+
+Exemplos prontos (aceno, sentar no chão e carregar no colo) em [`docs/emotes-exemplo/`](emotes-exemplo/): copie a
+pasta inteira para dentro de `emotes_server/` para testar.
+
+## O arquivo do emote
+
+É o `.animation.json` do Blockbench ("Bedrock Entity", *File > Export > Export Bedrock Animations*), no esqueleto do
+modelo-base [`docs/emote-rig/`](emote-rig/) (ossos e pivôs na parte 5 do [`ASSETS.md`](ASSETS.md) e em
+[`ANATOMIA.md`](ANATOMIA.md)). Só keyframes, como no Roblox: rotação em qualquer osso, posição só no `root`.
+
+* **O nome da animação dá o id do emote:** é o que vem depois do último ponto. `animation.remoticons.dance` é o emote
+  `dance`. Um arquivo pode ter várias animações (vários emotes).
+* **Laço:** "Loop" marcado = toca até o jogador se mexer; sem laço = uma vez só; "Hold on last frame" = para na última
+  pose e fica (sentar, deitar) até o jogador se mexer.
+* **Nome na roda:** `<id>.emote.json` com `{"name": "Sentar no chão"}`, em qualquer lugar da pasta. Sem ele, a roda
+  usa a tradução do mod (para os ids que o mod conhece) ou o próprio id.
+* **Ícone:** `<id>.png`, branco em fundo transparente (a roda pinta na cor dela), como os da parte 3 do `ASSETS.md`.
+  Sem ícone, a roda usa o do mod para os ids que ele conhece, ou a inicial do nome.
+* Expressões Molang (texto no lugar de número) ainda não são lidas: viram 0, com aviso no log.
+
+### Emotes de interação (2 a 4 jogadores)
+
+Uma animação por papel, com `@papel` no fim do nome, no mesmo arquivo:
+
+```
+animation.remoticons.carry@carrier   quem começa (o primeiro do arquivo)
+animation.remoticons.carry@carried   quem entra
+animation.remoticons.carry@wait      (opcional) o que quem começou faz enquanto espera
+```
+
+* Todos os papéis são feitos **na mesma cena do Blockbench**, com o mesmo ponto zero: o `root` de cada papel diz onde
+  aquele jogador fica em relação a quem começou (no exemplo do colo, quem é carregado tem o `root` 15 px acima e
+  10 px à frente, deitado de lado). O servidor põe cada jogador nesse lugar e virado para esse lado.
+* Como funciona no jogo: quem começa escolhe o emote na roda e **fica parado esperando**. Sobre ele aparece um
+  **botão "Segure para entrar"** (tecla **G**, muda em Controles), que só aparece para quem **mira nele** de perto
+  (até 4,5 blocos). Segurar o G por 1 segundo pede para entrar; o servidor confere (distância, papel livre, espaço no
+  lugar), encaixa o jogador e, quando todos os papéis estão ocupados, todos começam juntos.
+* Qualquer um sai com **Shift**, e a interação acaba para todos. Também acaba se alguém sair do servidor, morrer,
+  mudar de mundo, ou se ninguém entrar em 60 segundos (`waitSeconds`).
+* Enquanto está numa interação (ou esperando), o jogador não anda: as teclas de movimento ficam presas. Num emote solo,
+  andar, pular ou agachar para o emote.
+
+## Os dois corpos
+
+* **R15 (modelo YSM, 3D Futura Engine):** os ossos vão direto para o modelo pelo `FuturaModels.setBonePose`, com os
+  ossos de detalhe (cotovelo, joelho, mão, pé).
+* **R6 (jogador vanilla):** o `ModelBipedEmoteMixin` posa as seis partes depois do vanilla (`BipedSolver`): o `body`
+  dobra na cintura levando a cabeça e os braços, como no YSM; antebraço e canela, que o vanilla não tem, giram o braço
+  ou a perna inteira pela metade do ângulo deles. A armadura acompanha.
+* O `root` (mover, girar, deitar, ser carregado) é feito em volta do desenho do jogador inteiro, então vale igual nos
+  dois corpos. A plaqueta do nome fica em pé, sobre o lugar do jogador.
+* A entrada e a saída de todo emote são misturadas em 0,15 s.
+
+## Configuração do servidor (`config/remoticons-server.cfg`)
+
+| Chave | Padrão | O que é |
+|---|---|---|
+| `emotes.folder` | `remoticons/emotes_server` | a pasta, a partir da pasta do servidor |
+| `emotes.viewRange` | 96 | até quantos blocos os outros veem o emote |
+| `interaction.joinRange` | 4 | distância máxima para entrar numa interação |
+| `interaction.waitSeconds` | 60 | quanto tempo quem começou espera |
+
+## Requisitos
+
+* O mod no servidor e nos clientes, com o **UniMixins** nos clientes (o mixin do corpo vanilla). No servidor o mixin
+  não é usado.
+* Cache do cliente: `.minecraft/remoticons/cache/` (pode ser apagada; baixa de novo).
+
+## Visto e a conferir
+
+Visto no cliente de desenvolvimento (servidor integrado, sem tela, com capturas): a lista e o download, o aceno, o
+sentar (descendo pelo `root`), o botão "Segure para entrar" sobre quem espera, e o colo com dois jogadores (o segundo
+era um jogador falso do teste, posto direto no cliente).
+
+**A conferir no jogo:**
+
+* dois jogadores de verdade num servidor dedicado (o pedido de entrar, o encaixe, a sincronia, o Shift);
+* no Crucible e com o modpack TEOF (outros mods que mexem no `ModelBiped` e no jogador; o Aether);
+* jogadores com modelo do 3D Futura Engine (os ossos, o `root` em volta do modelo, o colo com modelos de tamanhos
+  diferentes);
+* cliente sem o mod num servidor com ele, e o contrário (deveria entrar nos dois casos);
+* emotes grandes e muitos jogadores baixando ao mesmo tempo.

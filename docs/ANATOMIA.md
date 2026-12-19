@@ -5,9 +5,9 @@ No servidor, os jogadores são desenhados pelo **3D Futura Engine** (`futura3d`,
 não tem as seis partes do jogador vanilla: tem a anatomia do YSM, com muito mais ossos. Este documento diz como um
 emote do ReMoticons (formato da parte 5 do [`ASSETS.md`](ASSETS.md)) vira movimento nesse modelo.
 
-O código está em `com.akashic.remoticons.body` (puro, testado em `AnatomyTest`) e `client/FuturaBridge`. Tocar os
-emotes (ler o `.animation.json`, o tempo, a rede) é a próxima etapa, o motor; o que está aqui é o mapeamento que ele
-vai usar.
+O código está em `com.akashic.remoticons.body` (puro, testado em `AnatomyTest` e `BipedSolverTest`) e
+`client/FuturaBridge`. Quem toca os emotes (lê o `.animation.json`, o tempo, a rede) é o motor, em
+[`MOTOR.md`](MOTOR.md); o que está aqui é o mapeamento que ele usa.
 
 ## A anatomia do YSM
 
@@ -64,7 +64,9 @@ Diferenças que importam para um emote:
   `bipedRightArm`. Então um emote feito direto num modelo YSM, com os nomes do YSM, também entra; os ossos de detalhe
   dele só aparecem nos modelos YSM.
 * **Graus:** os dois usam a convenção do Blockbench (Bedrock), então os números passam iguais para o futura3d. Para o
-  vanilla, `Retarget.toBipedRadians` vira `rotateAngleX/Y/Z` (x e y invertidos, como o GeckoLib e o futura3d fazem).
+  vanilla, `Retarget.toBipedRadians` vira `rotateAngleX/Y/Z` só passando para radianos, sem inverter nada: o
+  `ModelBiped` é desenhado com `scale(-1, -1, 1)` e o x espelhado, o que já desfaz a diferença (o `ArmPoses` do
+  futura3d faz a mesma conta ao contrário). A versão anterior invertia x e y e o braço subia para o lado errado.
 
 ## Como o emote chega ao modelo
 
@@ -82,14 +84,14 @@ Diferenças que importam para um emote:
 Vale para qualquer jogador que o cliente desenha (o próprio, em terceira pessoa, e os outros), no mundo e nas telas
 (inventário).
 
-## O que ainda não dá (para o motor resolver)
+## O `root` e a hierarquia no vanilla (resolvidos pelo motor)
 
-* **Deslocamento e escala do `root`** (pular, sentar descendo 10 px): `setBonePose` só gira ossos. `Retarget.toYsm`
-  avisa em `droppedOffset`. Saídas possíveis: para **sentar e deitar**, a API 7 do futura3d já tem
-  `FuturaModels.setPosture` (sentado/deitado num ponto, com o modelo posado pelo próprio futura3d), que fica melhor
-  que imitar com rotação; para o resto, uma API nova no futura3d (posição de osso), a pedir lá.
-* **Hierarquia no vanilla:** no `ModelBiped` as partes são soltas. Para o `body` levar a cabeça e os braços como no
-  YSM, o motor tem que compor a rotação do `body` nos filhos.
+* **Deslocamento e giro do `root`** (pular, sentar descendo, deitar, ser carregado): o motor não passa pelo
+  `setBonePose`, que só gira ossos. Ele põe o desenho do jogador inteiro no lugar (`client/engine/EmoteRender`, entre
+  `RenderPlayerEvent.Pre` e `Post`), então vale igual no vanilla e no modelo do futura3d, que desenha dentro desse
+  intervalo. No futura3d, a conferir no jogo. A escala do `root` continua de fora.
+* **Hierarquia no vanilla:** `BipedSolver` compõe a rotação do `body` na cabeça e nos braços, que giram em volta da
+  cintura junto com ele, como no YSM.
 
 ## A tecla Z e a roleta do YSM
 

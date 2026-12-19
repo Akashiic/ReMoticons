@@ -101,7 +101,7 @@ class AnatomyTest {
         assertEquals(Arrays.asList(Bone.BODY), Retarget.vanillaBones(p));
         float[] r = Retarget.toBipedRadians(new float[] { 90, 90, 90 });
         float q = (float) (Math.PI / 2);
-        assertArrayEquals(new float[] { -q, -q, q }, r, 1e-6f);
+        assertArrayEquals(new float[] { q, q, q }, r, 1e-6f);
     }
 
     @Test

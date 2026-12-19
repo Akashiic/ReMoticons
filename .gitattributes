@@ -27,6 +27,9 @@
 *.[mM][pP]3             binary
 *.[oO][gG][gG]          binary
 *.[rR][aA]              binary
+*.[wW][aA][vV]          binary
+*.[fF][lL][aA][cC]      binary
+*.[aA][iI][fF][fF]      binary
 
 # Archive files are binary
 *.7[zZ]                 binary

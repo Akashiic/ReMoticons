@@ -8,8 +8,11 @@ public final class WheelLayout {
 
     public static final int SLOTS = 8;
 
-    /** The wheel of a new player, as in the design: Dançar at the top, then clockwise. */
-    public static final String[] DEFAULT = { "dance", "clap", "no", "cheer", "lie", "sit", "yes", "wave" };
+    /**
+     * The wheel of a new player: empty. The mod has no emotes of its own; they all come from the server, and the
+     * player puts them on the wheel in the editor.
+     */
+    public static final String[] DEFAULT = { "", "", "", "", "", "", "", "" };
 
     private final String[] slots = new String[SLOTS];
 

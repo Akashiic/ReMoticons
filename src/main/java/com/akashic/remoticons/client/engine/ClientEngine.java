@@ -292,6 +292,7 @@ public final class ClientEngine {
     // -- the connection --------------------------------------------------------------------------------------------
 
     private void reset() {
+        controller = null;
         half = null;
         key = null;
         files.clear();
@@ -326,6 +327,17 @@ public final class ClientEngine {
         if (mc.theWorld == null || mc.thePlayer == null) {
             if (helloSent || serverHasEngine) reset();
             return;
+        }
+        // A proxy (Velocity, BungeeCord) moving the player to another server does not close the connection: the
+        // client only gets a new "join game", which makes a new player controller (a respawn or a change of world
+        // does not). The new server knows nothing of this client, so everything starts over: a new key, a new hello,
+        // its own catalog. A server without ReMoticons then leaves the wheel empty, as it should.
+        if (controller != mc.playerController) {
+            if (controller != null) {
+                ReMoticons.LOG.info("Joined another server through the proxy; the emotes start over");
+                reset();
+            }
+            controller = mc.playerController;
         }
         ticks++;
         // Hello once the world is up, again a few times until the server answers (a server without the engine never
@@ -385,6 +397,8 @@ public final class ClientEngine {
     }
 
     private volatile boolean disconnected;
+    /** The player controller of the server joined last (see {@link #tick()}). */
+    private Object controller;
 
     /**
      * Deletes the emote files older versions kept on disk ({@code .minecraft/remoticons/cache/}, files named by their

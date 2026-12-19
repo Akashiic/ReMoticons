@@ -137,6 +137,22 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
   não é conferida) consegue copiar os emotes, como acontece com os modelos do YSM. A proteção tira os emotes do
   disco e do tráfego; não substitui o CastleOfStone. Em single player a pasta de emotes está no próprio computador.
 
+## Atrás de um proxy (Velocity, BungeeCord)
+
+O servidor de produção fica atrás de um proxy Velocity, com o servidor de jogo fechado (só o proxy entra nele).
+
+* **O canal passa pelo proxy:** o `remoticons` é um canal do FML, e o cliente o anuncia no `REGISTER` do aperto de
+  mão do FML. O Velocity repassa as mensagens de canais anunciados nos dois sentidos, como já faz com o do
+  3D Futura Engine. Nada a configurar no proxy.
+* **A criptografia é de ponta a ponta:** a chave é combinada entre o cliente e o servidor de jogo, então nem o proxy
+  nem a rede entre o proxy e o servidor (sem a criptografia do Minecraft quando o servidor está em modo offline)
+  veem os emotes.
+* **Troca de servidor pelo proxy:** a conexão com o proxy continua aberta, então o cliente não recebe "desconectou".
+  Ele percebe a troca pelo "join game" novo (o Minecraft cria um controlador de jogador novo; morrer ou mudar de mundo
+  não cria) e começa tudo de novo: chave nova, hello, o catálogo do servidor novo. Um servidor sem o ReMoticons deixa
+  a roda vazia. O servidor antigo esquece o jogador ao vê-lo sair.
+* Os pacotes respeitam o limite do 1.7.10 (32 767 bytes): pedaços de até 30 000 bytes, pedidos de até 500 arquivos.
+
 ## Configuração do servidor (`config/remoticons-server.cfg`)
 
 | Chave | Padrão | O que é |
@@ -175,8 +191,12 @@ Visto com dois clientes de desenvolvimento em LAN (2026-12-19), no protocolo 3: 
 ícone criptografados, cada um viu o emote do outro, nenhum arquivo de emote ficou no disco, e a pasta `cache/` antiga
 foi apagada na abertura. A troca de chave entre Java 8 (cliente) e Java 21 (servidor) foi conferida fora do jogo.
 
+A troca de servidor foi simulada no cliente de desenvolvimento (um controlador de jogador novo, como o "join game"
+do proxy faz): o cliente refez a chave e baixou o catálogo de novo, e os dois jogadores se viram depois.
+
 **A conferir no jogo:**
 
+* atrás do Velocity de verdade: entrar, trocar de servidor e voltar;
 * dois jogadores de verdade num servidor dedicado (o pedido de entrar, o encaixe, a sincronia, o Shift), e o
   carregar no TEOF (outros mods que mexem em montaria, como o próprio Carry On se houver);
 * o colo com modelos do 3D Futura Engine de tamanhos diferentes, e o Steve e a Alex carregados em jogo;

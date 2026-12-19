@@ -7,6 +7,8 @@ import java.util.List;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.config.Property;
 
+import org.lwjgl.input.Keyboard;
+
 import com.akashic.remoticons.emote.Emote;
 import com.akashic.remoticons.emote.EmoteRegistry;
 import com.akashic.remoticons.wheel.WheelLayout;
@@ -18,6 +20,8 @@ public final class WheelConfig {
     private static WheelLayout wheel = WheelLayout.defaults();
     private static float soundVolume = 1F;
     private static boolean soundEnabled = true;
+    private static int ysmRouletteKey = Keyboard.KEY_TAB;
+    private static boolean futuraRouletteMoved;
 
     private WheelConfig() {}
 
@@ -37,7 +41,52 @@ public final class WheelConfig {
             .getDouble();
         soundEnabled = config.get("sound", "enabled", true, "Set to false to silence the wheel and the editor.")
             .getBoolean();
+        String key = config
+            .get(
+                "futura3d",
+                "rouletteKey",
+                "TAB",
+                "With the wheel open, this key closes it and opens 3D Futura Engine's emote roulette (the YSM model's "
+                    + "own emotes). An LWJGL key name (TAB, LCONTROL, LMENU, R...); NONE turns it off. Does nothing "
+                    + "without 3D Futura Engine.")
+            .getString();
+        ysmRouletteKey = keyByName(key, Keyboard.KEY_TAB);
+        futuraRouletteMoved = config
+            .get(
+                "futura3d",
+                "rouletteUnboundFromZ",
+                false,
+                "Set by the mod once it has taken Z away from 3D Futura Engine's roulette key (both mods had it). "
+                    + "While true it never does it again, so binding the roulette back in Controls sticks.")
+            .getBoolean();
         if (config.hasChanged()) config.save();
+    }
+
+    static int keyByName(String name, int fallback) {
+        if (name == null) return fallback;
+        String n = name.trim()
+            .toUpperCase(java.util.Locale.ROOT);
+        if (n.isEmpty() || n.equals("NONE")) return Keyboard.KEY_NONE;
+        int code = Keyboard.getKeyIndex(n);
+        return code == Keyboard.KEY_NONE ? fallback : code;
+    }
+
+    /** The key that switches from the wheel to 3D Futura Engine's roulette, or {@code KEY_NONE}. */
+    public static int ysmRouletteKey() {
+        return ysmRouletteKey;
+    }
+
+    /** Whether Z was already taken from 3D Futura Engine's roulette once. */
+    public static boolean futuraRouletteMoved() {
+        return futuraRouletteMoved;
+    }
+
+    public static void markFuturaRouletteMoved() {
+        futuraRouletteMoved = true;
+        if (config == null) return;
+        config.get("futura3d", "rouletteUnboundFromZ", false)
+            .set(true);
+        config.save();
     }
 
     /** A copy of the wheel, for the editor to change. */

@@ -4,6 +4,9 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
 
 import com.akashic.remoticons.body.Pose;
@@ -54,6 +57,93 @@ public final class FuturaBridge {
     }
 
     private FuturaBridge() {}
+
+    // futura3d's emote roulette (the YSM model's own emotes). It has no public API for it, so its client classes are
+    // reached by name, as its EmoteKeys does: PlayerModels.INSTANCE.active(), LocalEmotes.INSTANCE.menu(),
+    // RouletteMenu.isEmpty(), new AnimationRouletteScreen(menu), EmoteKeys.ROULETTE. Any of them missing (another
+    // futura3d version) and the roulette is simply not offered.
+    private static final Object MODELS, EMOTES;
+    private static final MethodHandle ACTIVE, MENU, MENU_EMPTY, ROULETTE_SCREEN;
+    private static final KeyBinding ROULETTE_KEY;
+
+    static {
+        Object models = null, emotes = null;
+        MethodHandle active = null, menu = null, empty = null, screen = null;
+        KeyBinding key = null;
+        try {
+            MethodHandles.Lookup l = MethodHandles.publicLookup();
+            Class<?> pm = Class.forName("com.akashic.futura.client.PlayerModels");
+            Class<?> le = Class.forName("com.akashic.futura.client.LocalEmotes");
+            Class<?> rm = Class.forName("com.akashic.futura.emote.RouletteMenu");
+            Class<?> rs = Class.forName("com.akashic.futura.client.gui.AnimationRouletteScreen");
+            models = pm.getField("INSTANCE")
+                .get(null);
+            emotes = le.getField("INSTANCE")
+                .get(null);
+            active = l.findVirtual(pm, "active", MethodType.methodType(boolean.class));
+            menu = l.findVirtual(le, "menu", MethodType.methodType(rm));
+            empty = l.findVirtual(rm, "isEmpty", MethodType.methodType(boolean.class));
+            screen = l.findConstructor(rs, MethodType.methodType(void.class, rm));
+            key = (KeyBinding) Class.forName("com.akashic.futura.client.EmoteKeys")
+                .getField("ROULETTE")
+                .get(null);
+        } catch (Throwable absent) {
+            models = null;
+        }
+        boolean ok = models != null && emotes != null && screen != null && key != null;
+        MODELS = ok ? models : null;
+        EMOTES = ok ? emotes : null;
+        ACTIVE = ok ? active : null;
+        MENU = ok ? menu : null;
+        MENU_EMPTY = ok ? empty : null;
+        ROULETTE_SCREEN = ok ? screen : null;
+        ROULETTE_KEY = ok ? key : null;
+    }
+
+    /** futura3d's roulette, if the local player has a model with emotes; null otherwise. */
+    private static Object rouletteMenu() {
+        if (ROULETTE_SCREEN == null) return null;
+        try {
+            if (!(boolean) ACTIVE.invoke(MODELS)) return null;
+            Object menu = MENU.invoke(EMOTES);
+            return menu == null || (boolean) MENU_EMPTY.invoke(menu) ? null : menu;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Whether futura3d's emote roulette can be opened now (a model with emotes on the local player). */
+    public static boolean hasRoulette() {
+        return rouletteMenu() != null;
+    }
+
+    /** Opens futura3d's emote roulette in place of the current screen; false when there is none to open. */
+    public static boolean openRoulette() {
+        Object menu = rouletteMenu();
+        if (menu == null) return false;
+        try {
+            Minecraft.getMinecraft()
+                .displayGuiScreen((GuiScreen) ROULETTE_SCREEN.invoke(menu));
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * futura3d opens its roulette on Z too, and in 1.7.10 a key works only one binding: the wheel keeps Z. Run once
+     * the game's options are loaded; it unbinds futura3d's roulette key when it is on the wheel's key, saves the
+     * options, and is never done again (so a player who binds the roulette back keeps it).
+     */
+    public static void takeZFromRoulette(KeyBinding wheel) {
+        if (ROULETTE_KEY == null || WheelConfig.futuraRouletteMoved()) return;
+        if (ROULETTE_KEY.getKeyCode() == wheel.getKeyCode() && wheel.getKeyCode() != 0) {
+            ROULETTE_KEY.setKeyCode(0);
+            KeyBinding.resetKeyBindingArrayAndHash();
+            Minecraft.getMinecraft().gameSettings.saveOptions();
+        }
+        WheelConfig.markFuturaRouletteMoved();
+    }
 
     /** Whether futura3d is installed with an API that can pose bones. */
     public static boolean available() {

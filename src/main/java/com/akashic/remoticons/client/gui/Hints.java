@@ -17,6 +17,11 @@ final class Hints {
      * hint's width.
      */
     static int draw(String langKey, int keyCode, double x, double y, boolean centered) {
+        return draw(langKey, keyCode, x, y, centered, false);
+    }
+
+    /** As above; {@code right} puts the hint's right edge at {@code x}. */
+    static int draw(String langKey, int keyCode, double x, double y, boolean centered, boolean right) {
         FontRenderer font = Minecraft.getMinecraft().fontRenderer;
         String text = I18n.format(langKey, KEY_MARK);
         int at = text.indexOf(KEY_MARK);
@@ -31,7 +36,7 @@ final class Hints {
         if (key != null)
             w += (before.isEmpty() ? 0 : gap) + keyW + (after.isEmpty() ? 0 : gap + font.getStringWidth(after));
         int h = 16;
-        double x0 = centered ? Math.round(x - w / 2.0) : x;
+        double x0 = centered ? Math.round(x - w / 2.0) : right ? x - w : x;
         Ui.panel(Ui.HINT, 64, 24, 8, x0, y, w, h, Ui.GOLD, 0xE6202B55, 0xE6141C3A);
         double tx = x0 + 8;
         Draw.text(font, before, tx, y + 4, Ui.TEXT_LIGHT, false);

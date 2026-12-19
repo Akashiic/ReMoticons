@@ -9,7 +9,8 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   case folding).
 * `wheel/` (pure): `WheelGeometry` (slot 0 at the top, clockwise; hit test), `WheelLayout` (8 slots, an emote on the
   wheel once, config form).
-* `client/`: `KeyHandler` (Z, held; release is read from the device because a screen stops key bindings),
+* `client/`: `KeyHandler` (Z, held; release is read from the device because a screen stops key bindings; futura3d's
+  roulette also defaults to Z and is unbound from it once, see `docs/ANATOMIA.md`; Tab in the wheel opens that roulette),
   `WheelConfig` (`config/remoticons.cfg`, wheel and sound volume), `Sfx` (the UI sounds of `sounds.json`: hover
   cooldown, takes, voice limit; the files are Gabriel's "Horizonte" set, `art/sfx/horizonte/`; the earlier "Eclipse"
   generator `art/sfx/eclipse/build.py` writes over them), `Emotes.play` posts `EmotePlayEvent` (no animations yet).

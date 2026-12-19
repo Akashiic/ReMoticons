@@ -1,0 +1,408 @@
+package com.akashic.remoticons.server;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.NetHandlerPlayServer;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.world.WorldServer;
+
+import com.akashic.remoticons.Net;
+import com.akashic.remoticons.ReMoticons;
+import com.akashic.remoticons.engine.EmoteLibrary;
+import com.akashic.remoticons.engine.Placement;
+import com.akashic.remoticons.engine.Sessions;
+import com.akashic.remoticons.engine.Wire;
+
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.PlayerEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.common.network.FMLNetworkEvent;
+
+/**
+ * The emote engine on the server (dedicated or the integrated one of singleplayer): reads the emotes folder, sends
+ * the catalog and the files to clients that have ReMoticons, takes their requests to the {@link Sessions} and keeps
+ * every client in range told who plays what. Server thread only (FML hands the channel's packets to it there).
+ */
+public final class ServerEngine {
+
+    private static ServerEngine current;
+
+    private final MinecraftServer server;
+    private final File folder;
+    private EmoteLibrary library = EmoteLibrary.empty();
+    private final Sessions sessions = new Sessions(ServerConfig.RULES);
+    /** Players whose client said hello, by UUID (the entity id changes on respawn). */
+    private final Map<UUID, Client> clients = new HashMap<>();
+    private final Map<Integer, EntityPlayerMP> byEntity = new HashMap<>();
+    private long byEntityTick = -1;
+    private long tick;
+
+    /** A client with ReMoticons. */
+    private static final class Client {
+
+        int entity;
+        /** What it was last told: emoting entity to the session version it saw. */
+        final Map<Integer, Long> told = new HashMap<>();
+        /** Pieces of files still to send. */
+        final Deque<Object[]> uploads = new ArrayDeque<>();
+    }
+
+    private ServerEngine(MinecraftServer server) {
+        this.server = server;
+        this.folder = server.getFile(ServerConfig.folder);
+    }
+
+    /** The engine of the running server, or null. */
+    public static ServerEngine current() {
+        return current;
+    }
+
+    public static void start(MinecraftServer server) {
+        current = new ServerEngine(server);
+        current.reload();
+    }
+
+    public static void stop() {
+        current = null;
+    }
+
+    /** Reads the folder again and sends the new catalog to everyone. */
+    public EmoteLibrary reload() {
+        library = EmoteLibrary.scan(folder);
+        for (String w : library.warnings()) ReMoticons.LOG.warn("Emotes: {}", w);
+        ReMoticons.LOG.info(
+            "Emotes: {} read from {}",
+            library.emotes()
+                .size(),
+            folder.getAbsolutePath());
+        Wire.Catalog catalog = new Wire.Catalog(library.catalog());
+        for (Object o : server.getConfigurationManager().playerEntityList) {
+            EntityPlayerMP p = (EntityPlayerMP) o;
+            if (clients.containsKey(p.getUniqueID())) send(p, catalog);
+        }
+        return library;
+    }
+
+    public EmoteLibrary library() {
+        return library;
+    }
+
+    public File folder() {
+        return folder;
+    }
+
+    // -- the world, as the sessions see it ---------------------------------------------------------------------------
+
+    private EntityPlayerMP player(int entity) {
+        if (byEntityTick != tick) {
+            byEntityTick = tick;
+            byEntity.clear();
+            for (Object o : server.getConfigurationManager().playerEntityList) {
+                EntityPlayerMP p = (EntityPlayerMP) o;
+                byEntity.put(p.getEntityId(), p);
+            }
+        }
+        EntityPlayerMP p = byEntity.get(entity);
+        return p != null && !p.isDead && p.getEntityId() == entity ? p : null;
+    }
+
+    private static Sessions.Actor actor(EntityPlayerMP p) {
+        return p == null ? null : new Sessions.Actor() {
+
+            @Override
+            public int entity() {
+                return p.getEntityId();
+            }
+
+            @Override
+            public int dimension() {
+                return p.dimension;
+            }
+
+            @Override
+            public double x() {
+                return p.posX;
+            }
+
+            @Override
+            public double y() {
+                return p.posY - p.yOffset;
+            }
+
+            @Override
+            public double z() {
+                return p.posZ;
+            }
+
+            @Override
+            public float yaw() {
+                return p.rotationYaw;
+            }
+
+            @Override
+            public boolean free() {
+                return alive() && p.ridingEntity == null && !p.isPlayerSleeping();
+            }
+
+            @Override
+            public boolean alive() {
+                return !p.isDead && p.getHealth() > 0;
+            }
+
+            @Override
+            public int vehicle() {
+                return p.ridingEntity == null ? -1 : p.ridingEntity.getEntityId();
+            }
+        };
+    }
+
+    private final Sessions.World world = new Sessions.World() {
+
+        @Override
+        public Sessions.Actor actor(int entity) {
+            return ServerEngine.actor(player(entity));
+        }
+
+        @Override
+        public boolean fits(int dimension, double x, double y, double z) {
+            WorldServer w = server.worldServerForDimension(dimension);
+            if (w == null) return false;
+            AxisAlignedBB box = AxisAlignedBB.getBoundingBox(x - 0.3, y + 0.01, z - 0.3, x + 0.3, y + 1.79, z + 0.3);
+            return w.func_147461_a(box)
+                .isEmpty();
+        }
+    };
+
+    private final Sessions.Effects effects = new Sessions.Effects() {
+
+        @Override
+        public void place(Sessions.Actor a, double x, double y, double z, float yaw) {
+            EntityPlayerMP p = player(a.entity());
+            if (p == null) return;
+            p.fallDistance = 0;
+            p.playerNetServerHandler.setPlayerLocation(x, y, z, yaw, p.rotationPitch);
+        }
+
+        @Override
+        public void notice(int entity, String key, String arg) {
+            EntityPlayerMP p = player(entity);
+            if (p != null && clients.containsKey(p.getUniqueID())) send(p, new Wire.Notice(key, arg));
+        }
+
+        @Override
+        public void mount(Sessions.Actor rider, Sessions.Actor carrier) {
+            EntityPlayerMP r = player(rider.entity()), c = player(carrier.entity());
+            if (r == null || c == null) return;
+            r.fallDistance = 0;
+            // EntityPlayerMP.mountEntity also tells the rider's own client; the others learn it from the tracker
+            r.mountEntity(c);
+        }
+
+        @Override
+        public void dismount(int rider, int carrier) {
+            EntityPlayerMP r = player(rider), c = player(carrier);
+            if (r == null) return;
+            if (c != null && r.ridingEntity == c) r.mountEntity(null);
+            if (c == null || c.dimension != r.dimension || r.isDead || r.getDistanceSqToEntity(c) > 9) return;
+            // down in front of the carrier, facing him; at his feet when there is no room in front
+            double feet = c.posY - c.yOffset;
+            double[] at = Placement.ahead(c.posX, c.posZ, c.rotationYaw, 0.7);
+            if (!world.fits(c.dimension, at[0], feet, at[1])) at = new double[] { c.posX, c.posZ };
+            r.fallDistance = 0;
+            r.playerNetServerHandler.setPlayerLocation(at[0], feet, at[1], c.rotationYaw + 180, r.rotationPitch);
+        }
+    };
+
+    // -- messages ------------------------------------------------------------------------------------------------
+
+    private void send(EntityPlayerMP p, Wire.Message m) {
+        Net.channel()
+            .sendTo(Net.packet(m), p);
+    }
+
+    void received(EntityPlayerMP p, Wire.Message m) {
+        int e = p.getEntityId();
+        if (m instanceof Wire.Hello) {
+            if (((Wire.Hello) m).protocol != Wire.PROTOCOL) {
+                ReMoticons.LOG.info(
+                    "{} has ReMoticons with emote protocol {} (this server: {}): no emotes for him",
+                    p.getCommandSenderName(),
+                    ((Wire.Hello) m).protocol,
+                    Wire.PROTOCOL);
+                return;
+            }
+            Client c = new Client();
+            c.entity = e;
+            clients.put(p.getUniqueID(), c);
+            send(p, new Wire.Catalog(library.catalog()));
+            return;
+        }
+        Client c = clients.get(p.getUniqueID());
+        if (c == null) return;
+        if (m instanceof Wire.Want) {
+            Deque<Object[]> q = c.uploads;
+            int queued = 0;
+            if (q.size() > 4096) return;
+            for (String hash : ((Wire.Want) m).hashes) {
+                byte[] b = library.blob(hash);
+                if (b == null || queued++ > 2048) continue;
+                for (int off = 0; off < b.length || off == 0; off += Wire.BLOB_PIECE) {
+                    q.add(new Object[] { hash, b, off });
+                    if (b.length == 0) break;
+                }
+            }
+        } else if (m instanceof Wire.Use) {
+            EmoteLibrary.Loaded l = library.get(((Wire.Use) m).emote);
+            sessions.use(actor(p), l == null ? null : l.def, tick, effects);
+        } else if (m instanceof Wire.StopMine) {
+            sessions.stop(e, effects);
+        } else if (m instanceof Wire.Join) {
+            sessions.join(actor(p), ((Wire.Join) m).entity, world, tick, effects);
+        }
+    }
+
+    // -- every tick ----------------------------------------------------------------------------------------------
+
+    void tick() {
+        tick++;
+        sessions.tick(tick, world, effects);
+        for (Object o : server.getConfigurationManager().playerEntityList) {
+            EntityPlayerMP viewer = (EntityPlayerMP) o;
+            Client c = clients.get(viewer.getUniqueID());
+            if (c == null) continue;
+            if (c.entity != viewer.getEntityId()) {
+                // respawned: a new entity, and the client dropped what it was drawing
+                c.entity = viewer.getEntityId();
+                c.told.clear();
+            }
+            tell(viewer, c);
+            upload(viewer, c);
+        }
+    }
+
+    /** Sends a client the emotes that started or changed near him, and the ends of the ones he saw. */
+    private void tell(EntityPlayerMP viewer, Client c) {
+        Map<Integer, Long> seen = c.told;
+        Set<Integer> now = new HashSet<>();
+        double range = ServerConfig.viewRange;
+        for (int e : sessions.playing()) {
+            Sessions.Session s = sessions.of(e);
+            EntityPlayerMP p = player(e);
+            if (s == null || p == null || p.dimension != viewer.dimension) continue;
+            if (p != viewer && p.getDistanceSqToEntity(viewer) > range * range) continue;
+            now.add(e);
+            Long v = seen.get(e);
+            if (v != null && v == s.version()) continue;
+            seen.put(e, s.version());
+            send(
+                viewer,
+                new Wire.Play(
+                    e,
+                    s.emote.id(),
+                    s.roleOf(e),
+                    (int) Math.min(Integer.MAX_VALUE, tick - s.since()),
+                    s.x,
+                    s.y,
+                    s.z,
+                    s.yaw,
+                    s.waiting()));
+        }
+        for (Iterator<Integer> it = seen.keySet()
+            .iterator(); it.hasNext();) {
+            int e = it.next();
+            if (now.contains(e)) continue;
+            it.remove();
+            send(viewer, new Wire.Stop(e));
+        }
+    }
+
+    /** At most 64 KB a tick to each client (1.2 MB a second). */
+    private void upload(EntityPlayerMP p, Client c) {
+        Deque<Object[]> q = c.uploads;
+        for (int i = 0; i < 2 && !q.isEmpty(); i++) {
+            Object[] piece = q.poll();
+            byte[] b = (byte[]) piece[1];
+            int off = (Integer) piece[2];
+            int len = Math.min(Wire.BLOB_PIECE, b.length - off);
+            byte[] data = new byte[Math.max(0, len)];
+            System.arraycopy(b, off, data, 0, data.length);
+            send(p, new Wire.Blob((String) piece[0], b.length, off, data));
+        }
+    }
+
+    void left(EntityPlayerMP p) {
+        sessions.stop(p.getEntityId(), effects);
+        clients.remove(p.getUniqueID());
+    }
+
+    /** Lists the emotes, for the command. */
+    public List<String> describe() {
+        List<String> out = new ArrayList<>();
+        for (EmoteLibrary.Loaded l : library.emotes()
+            .values()) {
+            out.add(
+                l.def.id() + (l.def.interaction() ? " (" + l.def.roles()
+                    .size() + " jogadores)" : "") + " - " + l.path);
+        }
+        return out;
+    }
+
+    /** FML handlers, registered once on both sides (they do nothing without a running engine). */
+    public static final class Events {
+
+        @SubscribeEvent
+        public void onPacket(FMLNetworkEvent.ServerCustomPacketEvent event) {
+            ServerEngine s = current;
+            if (s == null || !(event.handler instanceof NetHandlerPlayServer)) return;
+            EntityPlayerMP player = ((NetHandlerPlayServer) event.handler).playerEntity;
+            if (player == null) return;
+            Wire.Message m;
+            try {
+                m = Wire.decodeFromClient(Net.payload(event.packet));
+            } catch (IOException e) {
+                ReMoticons.LOG
+                    .debug("Unreadable emote packet from {}: {}", player.getCommandSenderName(), e.toString());
+                return;
+            }
+            s.received(player, m);
+        }
+
+        @SubscribeEvent
+        public void onTick(TickEvent.ServerTickEvent event) {
+            if (event.phase == TickEvent.Phase.END && current != null) current.tick();
+        }
+
+        @SubscribeEvent
+        public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+            if (current != null && event.player instanceof EntityPlayerMP) current.left((EntityPlayerMP) event.player);
+        }
+
+        @SubscribeEvent
+        public void onDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+            if (current != null) current.sessions.stop(event.player.getEntityId(), current.effects);
+        }
+
+        public static void register() {
+            Events e = new Events();
+            Net.channel()
+                .register(e);
+            FMLCommonHandler.instance()
+                .bus()
+                .register(e);
+        }
+    }
+}

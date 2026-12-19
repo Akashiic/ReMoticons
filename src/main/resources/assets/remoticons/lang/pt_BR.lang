@@ -33,3 +33,18 @@ remoticons.emote.yes=Sim
 remoticons.emote.no=Não
 remoticons.emote.lie=Deitar
 remoticons.emote.cheer=Comemorar
+
+remoticons.key.join=Segurar (emote em dupla)
+remoticons.join.hold=Segure para entrar
+
+remoticons.notice.no_server=Este servidor não tem emotes
+remoticons.notice.unknown=Esse emote não existe mais no servidor
+remoticons.notice.busy=Agora não dá para usar um emote
+remoticons.notice.waiting=%s: esperando alguém segurar o botão
+remoticons.notice.gone=Esse convite já acabou
+remoticons.notice.too_far=Chegue mais perto
+remoticons.notice.full=Esse emote já está completo
+remoticons.notice.no_room=Não há espaço para entrar aqui
+remoticons.notice.left=%s: alguém saiu
+remoticons.notice.ended=%s terminou
+remoticons.notice.timeout=%s: ninguém entrou a tempo

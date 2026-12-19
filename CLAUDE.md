@@ -5,19 +5,40 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
 
 ## Where things are
 
-* `emote/` (pure): `Emote` (id, lang key, icon path), `EmoteRegistry` (built-in emotes), `EmoteSearch` (accent and
-  case folding).
+* `emote/` (pure): `Emote` (id, lang key, icon path, server name, players), `EmoteRegistry` (the emotes the server
+  sent; empty until then; `BUILT_IN` are the ids the mod has icons and names for), `EmoteSearch` (accent and case
+  folding).
+* **The emote engine** (guide in `docs/MOTOR.md`, Portuguese): emotes live only on the server, in
+  `<server folder>/remoticons/emotes_server/` (created, subfolders read), as Blockbench `.animation.json`; clients
+  download them by SHA-1 into `.minecraft/remoticons/cache/`. `engine/` (pure): `AnimationFile` (Bedrock parser),
+  `Animation`, `Channel`, `EmoteDef` (id after the last dot, roles `@role`, `@wait`), `EmoteLibrary` (folder scan),
+  `Wire` (the `remoticons` channel's messages), `Sessions` (who plays what, interactions: wait, join, place, end),
+  `Placement`. `server/`: `ServerEngine`, `ServerConfig` (`config/remoticons-server.cfg`), `EmoteCommand`
+  (`/remoticons reload|list`). `client/engine/`: `ClientEngine` (catalog, cache, plays), `EmoteRender` (the `root`
+  around the player's draw), `LocalPlayer` (holds the keys in an interaction), `JoinPrompt` (the hold-G button over a
+  waiting player), `Carry` (the carry emote on the client). Either side may lack the mod (`@NetworkCheckHandler`).
+* **The carry emote** (`"carry": true` in the `.emote.json`, two roles; like Carry On's player carry): the one who
+  joins is mounted on the starter by the server (`Sessions` `Effects.mount`/`dismount`), the carrier walks freely,
+  Shift gets the rider down in front of him. With futura3d API 9 both play `carryon:player`/`carryon:princess`
+  (`FuturaBridge.setCarryOn`) and the keyframes are skipped; vanilla plays the file's keyframes. The rider's height and
+  place come from `mixin/.../EntityMountedOffsetMixin` (eyes 1.35 over the carrier's feet, 0.4 ahead). `Wire.PROTOCOL`
+  is 2 (the catalog carries the flag).
+* `mixin/` (UniMixins, client): `ModelBipedEmoteMixin` poses the vanilla biped through `body/BipedSolver`. Vanilla never
+  resets the head's, body's and arms' rotation points and one model draws every player, so the mixin puts back the
+  points it moved at the start of the next `setRotationAngles` (without that, a bent body turned again every frame).
 * `wheel/` (pure): `WheelGeometry` (slot 0 at the top, clockwise; hit test), `WheelLayout` (8 slots, an emote on the
   wheel once, config form).
 * `client/`: `KeyHandler` (Z, held; release is read from the device because a screen stops key bindings; futura3d's
   roulette also defaults to Z and is unbound from it once, see `docs/ANATOMIA.md`; Tab in the wheel opens that roulette),
-  `WheelConfig` (`config/remoticons.cfg`, wheel and sound volume), `Sfx` (the UI sounds of `sounds.json`: hover
+  `WheelConfig` (`config/remoticons.cfg`, wheel and sound volume; slots keep any id), `Sfx` (the UI sounds of `sounds.json`: hover
   cooldown, takes, voice limit; the files are Gabriel's "Horizonte" set, `art/sfx/horizonte/`; the earlier "Eclipse"
-  generator `art/sfx/eclipse/build.py` writes over them), `Emotes.play` posts `EmotePlayEvent` (no animations yet).
+  generator `art/sfx/eclipse/build.py` writes over them), `Emotes.play` posts `EmotePlayEvent` and asks the server to play it (`ClientEngine.use`).
 * `body/` (pure): the emote skeleton and Yes Steve Model's anatomy (3D Futura Engine): `Bone` (names of the
   animation files, YSM hierarchy: `body` bends at the waist and carries head and arms), `Rig` (bone names in vanilla
   and YSM), `BoneNames` (any spelling), `Pose`, `Retarget`. `client/FuturaBridge` reaches futura3d by reflection
-  (`FuturaModels.setBonePose`). Guide in `docs/ANATOMIA.md`; Blockbench template `docs/emote-rig/`.
+  (`FuturaModels.setBonePose`). `BipedSolver`: the pose on the vanilla biped. Blockbench degrees are
+  `rotateAngle` radians as they are (no sign flips). Guide in `docs/ANATOMIA.md`; Blockbench template
+  `docs/emote-rig/`.
 * `anim/` (pure): `Ease`, `Spring`, `Particles`, and `Clock` (UI seconds; can be frozen to film the screens frame by
   frame).
 * `client/gui/`: `GuiEmoteWheel`, `GuiEmoteEditor`, `WheelRenderer` (shared by both), `Ui` (every texture path and
@@ -35,3 +56,7 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
 * No text in textures: all text comes from `lang/` (pt_BR and en_US).
 * `./gradlew spotlessApply build -x javadoc` must pass; runtime code targets Java 8 bytecode.
 * What is not verified in game is written as "to be checked".
+* Seeing it run: `runClient` under `xvfb-run -a -s "-screen 0 1280x800x24 +extension RANDR"` with
+  `LIBGL_ALWAYS_SOFTWARE=1` (LWJGL 2 needs `xrandr`). A throwaway harness that launches a flat world and saves
+  screenshots must set `gameSettings.pauseOnLostFocus = false`: the integrated server pauses when the headless window
+  has no focus and never answers the client's packets.

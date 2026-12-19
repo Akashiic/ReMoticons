@@ -130,7 +130,8 @@ public class GuiEmoteEditor extends GuiScreen {
     }
 
     private List<Emote> shown() {
-        return EmoteSearch.filter(EmoteRegistry.all(), search.getText(), e -> I18n.format(e.nameKey()));
+        return EmoteSearch
+            .filter(EmoteRegistry.all(), search.getText(), e -> com.akashic.remoticons.client.Emotes.name(e));
     }
 
     private int visibleRows() {
@@ -541,7 +542,7 @@ public class GuiEmoteEditor extends GuiScreen {
         EmoteIcons.draw(e, x + (size - icon) / 2, y + size * 0.1 + bob, icon, Ui.TEXT);
         Draw.centeredText(
             fontRendererObj,
-            I18n.format(e.nameKey()),
+            com.akashic.remoticons.client.Emotes.name(e),
             x + size / 2.0,
             y + size * 0.68,
             size - 4,

@@ -33,3 +33,18 @@ remoticons.emote.yes=Yes
 remoticons.emote.no=No
 remoticons.emote.lie=Lie down
 remoticons.emote.cheer=Cheer
+
+remoticons.key.join=Hold (duo emote)
+remoticons.join.hold=Hold to join
+
+remoticons.notice.no_server=This server has no emotes
+remoticons.notice.unknown=That emote is no longer on the server
+remoticons.notice.busy=You can't use an emote right now
+remoticons.notice.waiting=%s: waiting for someone to hold the button
+remoticons.notice.gone=That invitation is over
+remoticons.notice.too_far=Come closer
+remoticons.notice.full=That emote is already full
+remoticons.notice.no_room=There's no room to join here
+remoticons.notice.left=%s: someone left
+remoticons.notice.ended=%s ended
+remoticons.notice.timeout=%s: nobody joined in time

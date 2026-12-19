@@ -10,13 +10,15 @@ import java.util.Map;
  * <p>
  * For a YSM model, {@link #toYsm} gives the arrays of 3D Futura Engine's {@code FuturaModels.setBonePose} (API 6):
  * bone names and degrees as Blockbench shows them, the same convention as the emote files, so the numbers pass
- * through as they are. That call drives rotations only; the whole player's offset ({@code root}'s position) is left
- * out and reported in {@link Ysm#droppedOffset}.
+ * through as they are. {@code root} is left out: the whole player is moved and turned around his draw (the engine's
+ * {@code EmoteRender}), for a model and for the vanilla player alike; {@link Ysm#droppedOffset} says the pose has a
+ * root position that this call alone would not show.
  *
  * <p>
  * For the vanilla player, {@link #toBipedRadians} turns a rotation into {@code ModelRenderer}'s
- * {@code rotateAngleX/Y/Z} (radians, x and y flipped, as GeckoLib and futura3d turn Bedrock rotations into the Java
- * model's).
+ * {@code rotateAngleX/Y/Z}: the same numbers in radians (the biped is drawn under {@code scale(-1, -1, 1)} with its x
+ * mirrored, and the two cancel out; 3D Futura Engine's {@code ArmPoses} turns biped angles into its own the same
+ * way). {@link BipedSolver} does the rest of the vanilla player.
  */
 public final class Retarget {
 
@@ -47,6 +49,7 @@ public final class Retarget {
         List<float[]> values = new ArrayList<>();
         for (Map.Entry<Bone, float[]> e : pose.rotations()
             .entrySet()) {
+            if (e.getKey() == Bone.ROOT) continue;
             names.add(Rig.YSM.boneName(e.getKey()));
             values.add(e.getValue());
         }
@@ -64,7 +67,7 @@ public final class Retarget {
 
     /** A rotation in Blockbench degrees as {@code ModelRenderer.rotateAngleX/Y/Z}. */
     public static float[] toBipedRadians(float[] degrees) {
-        return new float[] { -degrees[0] * DEG_TO_RAD, -degrees[1] * DEG_TO_RAD, degrees[2] * DEG_TO_RAD };
+        return new float[] { degrees[0] * DEG_TO_RAD, degrees[1] * DEG_TO_RAD, degrees[2] * DEG_TO_RAD };
     }
 
     /**

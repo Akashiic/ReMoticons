@@ -1,0 +1,117 @@
+package com.akashic.remoticons.client.engine;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.settings.GameSettings;
+import net.minecraft.client.settings.KeyBinding;
+
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
+
+import com.akashic.remoticons.engine.EmoteDef;
+
+import cpw.mods.fml.common.eventhandler.EventPriority;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.InputEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
+
+/**
+ * The local player's own emote. A solo emote ends as soon as he walks, jumps or sneaks (he asks the server, and lets
+ * go of the pose at once). In an interaction, or waiting for one, he is held: the movement keys do nothing, and
+ * Sneak leaves (it ends the interaction for all). In a carry under way nobody is held: the carrier walks with the
+ * other in his arms, the one carried rides; Sneak ends it for either.
+ *
+ * <p>
+ * Held the way Kunftig holds a player at a ship's helm ({@code MoveKeys}), because the modpack's mods replace
+ * {@code player.movementInput} every tick (the Aether): the game's movement key bindings are unpressed at both ends of
+ * the tick and after every key and mouse event, and their real state is read from LWJGL. Client thread.
+ */
+public final class LocalPlayer {
+
+    public static final LocalPlayer INSTANCE = new LocalPlayer();
+
+    private boolean holding;
+    /** The keys that were already down when the emote began: they do not stop it until let go once. */
+    private boolean armed;
+    private int lastEntityEmote = Integer.MIN_VALUE;
+    private double lastStart = Double.NaN;
+
+    private LocalPlayer() {}
+
+    private static KeyBinding[] moving(GameSettings s) {
+        return new KeyBinding[] { s.keyBindForward, s.keyBindBack, s.keyBindLeft, s.keyBindRight, s.keyBindJump };
+    }
+
+    static boolean down(KeyBinding b) {
+        int code = b == null ? 0 : b.getKeyCode();
+        if (code < 0) {
+            int button = code + 100;
+            return button >= 0 && button < Mouse.getButtonCount() && Mouse.isButtonDown(button);
+        }
+        return code > 0 && code < Keyboard.KEYBOARD_SIZE && Keyboard.isKeyDown(code);
+    }
+
+    /** The emote the local player is in, or null. */
+    private static Playing mine() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer == null) return null;
+        Playing p = ClientEngine.INSTANCE.playing(mc.thePlayer.getEntityId());
+        return p == null || p.stopping() ? null : p;
+    }
+
+    private void update() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.gameSettings == null) return;
+        Playing p = mine();
+        EmoteDef def = p == null ? null : ClientEngine.INSTANCE.def(p.emote);
+        boolean hold = p != null && p.held(def);
+        GameSettings s = mc.gameSettings;
+        if (hold) {
+            for (KeyBinding b : moving(s)) KeyBinding.setKeyBindState(b.getKeyCode(), false);
+            mc.thePlayer.motionX = 0;
+            mc.thePlayer.motionZ = 0;
+        } else if (holding && mc.currentScreen == null) {
+            for (KeyBinding b : moving(s)) KeyBinding.setKeyBindState(b.getKeyCode(), down(b));
+        }
+        holding = hold;
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onTick(TickEvent.ClientTickEvent event) {
+        update();
+        if (event.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        Playing p = mine();
+        if (p == null) {
+            lastEntityEmote = Integer.MIN_VALUE;
+            return;
+        }
+        if (p.entity != lastEntityEmote || p.start != lastStart) {
+            // a new emote: keys already held when it began count only once they are let go
+            lastEntityEmote = p.entity;
+            lastStart = p.start;
+            armed = false;
+        }
+        if (mc.currentScreen != null) return;
+        EmoteDef def = ClientEngine.INSTANCE.def(p.emote);
+        GameSettings s = mc.gameSettings;
+        boolean sneak = down(s.keyBindSneak);
+        boolean walk = false;
+        for (KeyBinding b : moving(s)) walk |= down(b);
+        boolean free = !p.held(def) && !p.walks(def);
+        if (!armed) {
+            armed = !sneak && (!free || !walk);
+            return;
+        }
+        if (sneak || (free && walk)) ClientEngine.INSTANCE.stopMine();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onKey(InputEvent.KeyInputEvent event) {
+        if (holding) update();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onMouse(InputEvent.MouseInputEvent event) {
+        if (holding) update();
+    }
+}

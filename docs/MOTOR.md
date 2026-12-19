@@ -5,6 +5,10 @@ arquivos que ainda não tem (guardados por hash, então só baixa de novo o que 
 confere cada uso e avisa os jogadores por perto, que veem o emote também. Quem entra sem o mod continua entrando
 (só não vê os emotes); um cliente com o mod num servidor sem ele também entra (a roda fica vazia e avisa).
 
+**O mod não traz nenhum emote.** O servidor só cria a pasta `emotes_server/` vazia, o cliente só guarda o que o
+servidor mandou, e a roda de um jogador novo começa vazia: ele põe os emotes do servidor nela em "Editar roda". Os
+ícones e nomes que o mod tem (`EmoteRegistry.BUILT_IN`) só são usados quando um emote do servidor tem um desses ids.
+
 O código: `engine/` (puro, testado em `EngineTest` e `SessionsTest`), `server/` (`ServerEngine`, `ServerConfig`,
 `EmoteCommand`), `client/engine/` e o mixin `mixin/mixins/client/ModelBipedEmoteMixin`.
 

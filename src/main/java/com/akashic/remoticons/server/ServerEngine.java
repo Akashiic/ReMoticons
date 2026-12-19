@@ -2,8 +2,10 @@ package com.akashic.remoticons.server;
 
 import java.io.File;
 import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,6 +25,7 @@ import com.akashic.remoticons.Net;
 import com.akashic.remoticons.ReMoticons;
 import com.akashic.remoticons.engine.EmoteLibrary;
 import com.akashic.remoticons.engine.Placement;
+import com.akashic.remoticons.engine.Seal;
 import com.akashic.remoticons.engine.Sessions;
 import com.akashic.remoticons.engine.Wire;
 
@@ -34,7 +37,8 @@ import cpw.mods.fml.common.network.FMLNetworkEvent;
 
 /**
  * The emote engine on the server (dedicated or the integrated one of singleplayer): reads the emotes folder, sends
- * the catalog and the files to clients that have ReMoticons, takes their requests to the {@link Sessions} and keeps
+ * the catalog and the files to clients that have ReMoticons (each file sealed with a key of that connection alone,
+ * see {@link Seal}), takes their requests to the {@link Sessions} and keeps
  * every client in range told who plays what. Server thread only (FML hands the channel's packets to it there).
  */
 public final class ServerEngine {
@@ -47,6 +51,11 @@ public final class ServerEngine {
     private final Sessions sessions = new Sessions(ServerConfig.RULES);
     /** Players whose client said hello, by UUID (the entity id changes on respawn). */
     private final Map<UUID, Client> clients = new HashMap<>();
+    /** Keys agreed with each player since he joined: a key costs the server some milliseconds, so they are few. */
+    private final Map<UUID, Integer> handshakes = new HashMap<>();
+    private static final int MAX_HANDSHAKES = 5;
+    /** Players whose client speaks another protocol (logged once). */
+    private final Set<UUID> mismatched = new HashSet<>();
     private final Map<Integer, EntityPlayerMP> byEntity = new HashMap<>();
     private long byEntityTick = -1;
     private long tick;
@@ -55,10 +64,29 @@ public final class ServerEngine {
     private static final class Client {
 
         int entity;
+        /** The client's half of the key, as it sent it, and the server's half and the key of this connection. */
+        final byte[] clientKey;
+        final Seal.Half half;
+        final Seal.Key key;
         /** What it was last told: emoting entity to the session version it saw. */
         final Map<Integer, Long> told = new HashMap<>();
         /** Pieces of files still to send. */
         final Deque<Object[]> uploads = new ArrayDeque<>();
+        /** Files already queued for it (each is sent once), and the bytes queued since it joined. */
+        final Set<String> queued = new HashSet<>();
+        long queuedBytes;
+        /** When it was last sent the catalog in answer to a hello. */
+        long catalogTick = Long.MIN_VALUE;
+
+        Client(byte[] clientKey, Seal.Half half, Seal.Key key) {
+            this.clientKey = clientKey;
+            this.half = half;
+            this.key = key;
+        }
+
+        Wire.Catalog catalog(EmoteLibrary library) {
+            return new Wire.Catalog(half.publicKey(), library.catalog());
+        }
     }
 
     private ServerEngine(MinecraftServer server) {
@@ -89,10 +117,15 @@ public final class ServerEngine {
             library.emotes()
                 .size(),
             folder.getAbsolutePath());
-        Wire.Catalog catalog = new Wire.Catalog(library.catalog());
         for (Object o : server.getConfigurationManager().playerEntityList) {
             EntityPlayerMP p = (EntityPlayerMP) o;
-            if (clients.containsKey(p.getUniqueID())) send(p, catalog);
+            Client c = clients.get(p.getUniqueID());
+            if (c == null) continue;
+            // pieces of the old files: the client asks again for what it still lacks
+            c.uploads.clear();
+            c.queued.clear();
+            c.queuedBytes = 0;
+            send(p, c.catalog(library));
         }
         return library;
     }
@@ -237,31 +270,22 @@ public final class ServerEngine {
     void received(EntityPlayerMP p, Wire.Message m) {
         int e = p.getEntityId();
         if (m instanceof Wire.Hello) {
-            if (((Wire.Hello) m).protocol != Wire.PROTOCOL) {
-                ReMoticons.LOG.info(
-                    "{} has ReMoticons with emote protocol {} (this server: {}): no emotes for him",
-                    p.getCommandSenderName(),
-                    ((Wire.Hello) m).protocol,
-                    Wire.PROTOCOL);
-                return;
-            }
-            Client c = new Client();
-            c.entity = e;
-            clients.put(p.getUniqueID(), c);
-            send(p, new Wire.Catalog(library.catalog()));
+            hello(p, (Wire.Hello) m);
             return;
         }
         Client c = clients.get(p.getUniqueID());
         if (c == null) return;
         if (m instanceof Wire.Want) {
-            Deque<Object[]> q = c.uploads;
-            int queued = 0;
-            if (q.size() > 4096) return;
+            // each file once per catalog, and no more bytes in all than twice the whole library and a margin: a client
+            // cannot make the server send the same file over and over
+            long budget = 2 * library.totalBytes() + Wire.MAX_FILE;
             for (String hash : ((Wire.Want) m).hashes) {
                 byte[] b = library.blob(hash);
-                if (b == null || queued++ > 2048) continue;
+                if (b == null || c.queued.contains(hash) || c.queuedBytes + b.length > budget) continue;
+                c.queued.add(hash);
+                c.queuedBytes += b.length;
                 for (int off = 0; off < b.length || off == 0; off += Wire.BLOB_PIECE) {
-                    q.add(new Object[] { hash, b, off });
+                    c.uploads.add(new Object[] { hash, b, off });
                     if (b.length == 0) break;
                 }
             }
@@ -273,6 +297,47 @@ public final class ServerEngine {
         } else if (m instanceof Wire.Join) {
             sessions.join(actor(p), ((Wire.Join) m).entity, world, tick, effects);
         }
+    }
+
+    /**
+     * A client says it has ReMoticons. The same hello again (the client repeats it until the catalog comes) gets the
+     * catalog again; a new key starts the connection over, a few times at most.
+     */
+    private void hello(EntityPlayerMP p, Wire.Hello h) {
+        UUID id = p.getUniqueID();
+        if (h.protocol != Wire.PROTOCOL) {
+            if (!mismatched.add(id)) return; // said once per login
+            ReMoticons.LOG.info(
+                "{} has ReMoticons with emote protocol {} (this server: {}): no emotes for him",
+                p.getCommandSenderName(),
+                h.protocol,
+                Wire.PROTOCOL);
+            return;
+        }
+        Client old = clients.get(id);
+        if (old != null && Arrays.equals(old.clientKey, h.clientKey)) {
+            // the client repeats its hello until the catalog comes: answer again, but not more than every 5 s
+            if (tick - old.catalogTick < 100) return;
+            old.catalogTick = tick;
+            send(p, old.catalog(library));
+            return;
+        }
+        int n = handshakes.getOrDefault(id, 0);
+        if (n >= MAX_HANDSHAKES) return;
+        handshakes.put(id, n + 1);
+        Seal.Half half = Seal.half();
+        Seal.Key key;
+        try {
+            key = half.agree(h.clientKey);
+        } catch (GeneralSecurityException ex) {
+            ReMoticons.LOG.info("{} sent an unusable emote key: {}", p.getCommandSenderName(), ex.getMessage());
+            return;
+        }
+        Client c = new Client(h.clientKey.clone(), half, key);
+        c.entity = p.getEntityId();
+        c.catalogTick = tick;
+        clients.put(id, c); // a client that starts over gets everyone's emotes again (its told list is empty)
+        send(p, c.catalog(library));
     }
 
     // -- every tick ----------------------------------------------------------------------------------------------
@@ -340,13 +405,16 @@ public final class ServerEngine {
             int len = Math.min(Wire.BLOB_PIECE, b.length - off);
             byte[] data = new byte[Math.max(0, len)];
             System.arraycopy(b, off, data, 0, data.length);
-            send(p, new Wire.Blob((String) piece[0], b.length, off, data));
+            String hash = (String) piece[0];
+            send(p, new Wire.Blob(hash, b.length, off, c.key.seal(data, hash, b.length, off)));
         }
     }
 
     void left(EntityPlayerMP p) {
         sessions.stop(p.getEntityId(), effects);
         clients.remove(p.getUniqueID());
+        handshakes.remove(p.getUniqueID());
+        mismatched.remove(p.getUniqueID());
     }
 
     /** Lists the emotes, for the command. */

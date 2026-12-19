@@ -10,19 +10,21 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   folding).
 * **The emote engine** (guide in `docs/MOTOR.md`, Portuguese): emotes live only on the server, in
   `<server folder>/remoticons/emotes_server/` (created, subfolders read), as Blockbench `.animation.json`; clients
-  download them by SHA-1 into `.minecraft/remoticons/cache/`. `engine/` (pure): `AnimationFile` (Bedrock parser),
+  download them sealed with a key of that connection (`engine/Seal`: Diffie-Hellman group 14 + AES-128-GCM, JDK
+  only) and keep them **in memory only** (`engine/Download`); nothing of an emote is written to the player's disk,
+  and the old `.minecraft/remoticons/cache/` is deleted at start. `Wire.PROTOCOL` is 3. `engine/` (pure): `AnimationFile` (Bedrock parser),
   `Animation`, `Channel`, `EmoteDef` (id after the last dot, roles `@role`, `@wait`), `EmoteLibrary` (folder scan),
   `Wire` (the `remoticons` channel's messages), `Sessions` (who plays what, interactions: wait, join, place, end),
   `Placement`. `server/`: `ServerEngine`, `ServerConfig` (`config/remoticons-server.cfg`), `EmoteCommand`
-  (`/remoticons reload|list`). `client/engine/`: `ClientEngine` (catalog, cache, plays), `EmoteRender` (the `root`
+  (`/remoticons reload|list`). `client/engine/`: `ClientEngine` (catalog, files in memory, plays), `EmoteRender` (the `root`
   around the player's draw), `LocalPlayer` (holds the keys in an interaction), `JoinPrompt` (the hold-G button over a
   waiting player), `Carry` (the carry emote on the client). Either side may lack the mod (`@NetworkCheckHandler`).
 * **The carry emote** (`"carry": true` in the `.emote.json`, two roles; like Carry On's player carry): the one who
   joins is mounted on the starter by the server (`Sessions` `Effects.mount`/`dismount`), the carrier walks freely,
   Shift gets the rider down in front of him. With futura3d API 9 both play `carryon:player`/`carryon:princess`
   (`FuturaBridge.setCarryOn`) and the keyframes are skipped; vanilla plays the file's keyframes. The rider's height and
-  place come from `mixin/.../EntityMountedOffsetMixin` (eyes 1.35 over the carrier's feet, 0.4 ahead). `Wire.PROTOCOL`
-  is 2 (the catalog carries the flag).
+  place come from `mixin/.../EntityMountedOffsetMixin` (eyes 1.35 over the carrier's feet, 0.4 ahead; client world
+  only, the integrated server keeps vanilla). The catalog carries the flag.
 * `mixin/` (UniMixins, client): `ModelBipedEmoteMixin` poses the vanilla biped through `body/BipedSolver`. Vanilla never
   resets the head's, body's and arms' rotation points and one model draws every player, so the mixin puts back the
   points it moved at the start of the next `setRotationAngles` (without that, a bent body turned again every frame).

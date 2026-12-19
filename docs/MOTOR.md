@@ -1,7 +1,7 @@
 # O motor de emotes
 
 Como o YSM faz com os modelos: **os emotes ficam só no servidor**. Quem entra recebe a lista, o cliente baixa os
-arquivos que ainda não tem (guardados por hash, então só baixa de novo o que mudou) e passa a tocar. O servidor
+arquivos, **criptografados**, guarda **só na memória** enquanto está conectado e passa a tocar. O servidor
 confere cada uso e avisa os jogadores por perto, que veem o emote também. Quem entra sem o mod continua entrando
 (só não vê os emotes); um cliente com o mod num servidor sem ele também entra (a roda fica vazia e avisa).
 
@@ -104,7 +104,8 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
 * **Câmera de quem é carregado:** os olhos ficam 1,35 bloco acima dos pés de quem carrega e 0,4 à frente, então em
   primeira pessoa ele olha para frente por cima dos braços de quem carrega (sem isso a câmera ficava dentro da cabeça
   dele). Feito no cliente pelo `EntityMountedOffsetMixin` (altura e posição do montado só quando é um carregar).
-* **Protocolo 2:** o catálogo leva o `carry`, então cliente e servidor precisam ser atualizados juntos.
+* **Protocolo:** o catálogo leva o `carry` (desde o protocolo 2), então cliente e servidor precisam ser atualizados
+  juntos.
 
 ## Os dois corpos
 
@@ -116,6 +117,25 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
 * O `root` (mover, girar, deitar, ser carregado) é feito em volta do desenho do jogador inteiro, então vale igual nos
   dois corpos. A plaqueta do nome fica em pé, sobre o lugar do jogador.
 * A entrada e a saída de todo emote são misturadas em 0,15 s.
+
+## Proteção dos emotes (protocolo 3)
+
+* **No caminho:** a cada conexão, cliente e servidor combinam uma chave só daquela conexão (Diffie-Hellman, grupo de
+  2048 bits do RFC 3526; um par novo dos dois lados a cada vez). Cada pedaço de arquivo (até 30 000 bytes) vai
+  selado com AES-128-GCM, preso ao arquivo e ao lugar dele: quem grava o tráfego não vê emote nenhum, e um pedaço
+  trocado, mudado ou de outra conexão é jogado fora. Tudo com o que o Java já traz (Java 8 do cliente e 21 do
+  servidor), sem biblioteca nativa. Código: `engine/Seal` (a chave e o selo) e `engine/Download` (os pedaços
+  juntados na memória), testados em `SealTest` e `DownloadTest`.
+* **No cliente:** os arquivos ficam só na memória, enquanto ele está conectado (ao sair, somem). Nada é escrito em
+  disco, nem os ícones (lidos da memória). O jar do mod não traz emote nenhum, e a roda de um jogador novo começa
+  vazia.
+* **Limites contra abuso:** o servidor manda cada arquivo uma vez por catálogo, no máximo o dobro da biblioteca por
+  conexão, responde a um hello repetido no máximo a cada 5 s e faz no máximo 5 trocas de chave por login. O cliente
+  guarda no máximo 48 MB e 1024 emotes, e pede os arquivos em pacotes de até 500.
+* **O que isso não impede:** o próprio cliente precisa abrir os arquivos para tocar, então alguém que modifique o
+  cliente (um mod que leia a memória, um depurador, uma versão alterada do ReMoticons onde a lista de mods permitidos
+  não é conferida) consegue copiar os emotes, como acontece com os modelos do YSM. A proteção tira os emotes do
+  disco e do tráfego; não substitui o CastleOfStone. Em single player a pasta de emotes está no próprio computador.
 
 ## Configuração do servidor (`config/remoticons-server.cfg`)
 
@@ -130,7 +150,8 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
 
 * O mod no servidor e nos clientes, com o **UniMixins** nos clientes (o mixin do corpo vanilla). No servidor o mixin
   não é usado.
-* Cache do cliente: `.minecraft/remoticons/cache/` (pode ser apagada; baixa de novo).
+* Nada de emote fica no disco do jogador (veja "Proteção dos emotes"). A pasta `.minecraft/remoticons/cache/` das
+  versões antigas é apagada quando o jogo abre.
 
 ## Visto e a conferir
 
@@ -150,10 +171,15 @@ vanilla e no modelo padrão do 3D Futura Engine: a espera, o G de quem entra, a 
 emote, a câmera em primeira pessoa de quem é carregado, o Shift de quem é carregado (desce à frente) e o fim do emote
 de quem carregava. O Steve e a Alex do 3D Futura Engine no colo foram vistos no harness dele (sem flutuar).
 
+Visto com dois clientes de desenvolvimento em LAN (2026-12-19), no protocolo 3: os dois baixaram os arquivos e o
+ícone criptografados, cada um viu o emote do outro, nenhum arquivo de emote ficou no disco, e a pasta `cache/` antiga
+foi apagada na abertura. A troca de chave entre Java 8 (cliente) e Java 21 (servidor) foi conferida fora do jogo.
+
 **A conferir no jogo:**
 
 * dois jogadores de verdade num servidor dedicado (o pedido de entrar, o encaixe, a sincronia, o Shift), e o
   carregar no TEOF (outros mods que mexem em montaria, como o próprio Carry On se houver);
 * o colo com modelos do 3D Futura Engine de tamanhos diferentes, e o Steve e a Alex carregados em jogo;
-* cliente sem o mod num servidor com ele, e o contrário (deveria entrar nos dois casos);
+* cliente sem o mod num servidor com ele, e o contrário (deveria entrar nos dois casos); cliente do protocolo 2 num
+  servidor do 3 (não recebe emotes);
 * emotes grandes e muitos jogadores baixando ao mesmo tempo.

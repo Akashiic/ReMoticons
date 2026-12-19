@@ -206,7 +206,8 @@ class EngineTest {
         Wire.Entry e = l.catalog()
             .get(0);
         assertTrue(e.carry);
-        Wire.Catalog c = (Wire.Catalog) Wire.decodeFromServer(Wire.encode(new Wire.Catalog(l.catalog())));
+        Wire.Catalog c = (Wire.Catalog) Wire
+            .decodeFromServer(Wire.encode(new Wire.Catalog(new byte[] { 5 }, l.catalog())));
         assertTrue(c.entries.get(0).carry);
         assertFalse(c.entries.get(1).carry);
     }
@@ -231,8 +232,20 @@ class EngineTest {
     @Test
     void theProtocolRoundTrips() throws IOException {
         Wire.Catalog c = (Wire.Catalog) Wire.decodeFromServer(
-            Wire.encode(new Wire.Catalog(Arrays.asList(new Wire.Entry("wave", "Acenar", sha('a'), "", 1)))));
+            Wire.encode(
+                new Wire.Catalog(
+                    new byte[] { 1, 2, 3 },
+                    Arrays.asList(new Wire.Entry("wave", "Acenar", sha('a'), "", 1)))));
         assertEquals("Acenar", c.entries.get(0).name);
+        assertArrayEquals(new byte[] { 1, 2, 3 }, c.serverKey);
+        Wire.Hello h = (Wire.Hello) Wire
+            .decodeFromClient(Wire.encode(new Wire.Hello(Wire.PROTOCOL, new byte[] { 4, 5 })));
+        assertEquals(Wire.PROTOCOL, h.protocol);
+        assertArrayEquals(new byte[] { 4, 5 }, h.clientKey);
+        // a client of protocol 2 sent the number alone: still read, so the server can tell why it gets nothing
+        Wire.Hello old = (Wire.Hello) Wire.decodeFromClient(new byte[] { Wire.HELLO, 0, 0, 0, 2 });
+        assertEquals(2, old.protocol);
+        assertEquals(0, old.clientKey.length);
         Wire.Play p = (Wire.Play) Wire
             .decodeFromServer(Wire.encode(new Wire.Play(7, "carry", "carried", 40, 1.5, 64, -3.25, 90, true)));
         assertEquals(7, p.entity);

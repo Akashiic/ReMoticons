@@ -12,18 +12,22 @@ import java.util.List;
  * The messages of the {@code remoticons} channel, as bytes. No Minecraft classes, so the protocol is tested alone.
  *
  * <p>
- * Server to client: {@link Catalog} (the emotes of the server, sent on join and on reload), {@link Blob} (a piece of
- * an emote file or icon the client asked for), {@link Play} (a player starts an emote, or waits in one), {@link Stop},
- * {@link Notice} (a short message for the player). Client to server: {@link Hello} (the client has ReMoticons; until
- * it says so the server sends it nothing), {@link Want} (files missing from its cache), {@link Use}, {@link StopMine},
+ * Server to client: {@link Catalog} (the emotes of the server and the server's half of the connection's key, sent on
+ * join and on reload), {@link Blob} (a piece of an emote file or icon the client asked for, sealed with the
+ * connection's key, see {@link Seal}), {@link Play} (a player starts an emote, or waits in one), {@link Stop},
+ * {@link Notice} (a short message for the player). Client to server: {@link Hello} (the client has ReMoticons and
+ * sends its half of the key; until it says so the server sends it nothing), {@link Want} (files missing from its
+ * cache), {@link Use}, {@link StopMine},
  * {@link Join} (holding the button over a player who waits in an interaction).
  */
 public final class Wire {
 
     /** Raised when the two sides do not speak the same protocol; the server then sends nothing to that client. */
-    public static final int PROTOCOL = 2;
-    /** The largest piece of a file in one {@link Blob}. */
+    public static final int PROTOCOL = 3;
+    /** The largest piece of a file in one {@link Blob}, before sealing. */
     public static final int BLOB_PIECE = 30_000;
+    /** The largest file (an emote file or an icon) a client takes. */
+    public static final int MAX_FILE = 1024 * 1024;
 
     private Wire() {}
 
@@ -62,9 +66,12 @@ public final class Wire {
 
     public static final class Catalog implements Message {
 
+        /** The server's half of the key of this connection ({@link Seal.Half#publicKey()}). Protocol 3. */
+        public final byte[] serverKey;
         public final List<Entry> entries;
 
-        public Catalog(List<Entry> entries) {
+        public Catalog(byte[] serverKey, List<Entry> entries) {
+            this.serverKey = serverKey;
             this.entries = entries;
         }
 
@@ -72,6 +79,7 @@ public final class Wire {
         public void write(DataOutputStream out) throws IOException {
             out.writeByte(CATALOG);
             out.writeInt(PROTOCOL);
+            writeBytes(out, serverKey);
             out.writeInt(entries.size());
             for (Entry e : entries) {
                 out.writeUTF(e.id);
@@ -84,6 +92,10 @@ public final class Wire {
         }
     }
 
+    /**
+     * A piece of a file: {@code total} and {@code offset} count the file's own bytes, {@code data} is the piece sealed
+     * ({@link Seal.Key#seal}, {@link Seal#OVERHEAD} bytes longer).
+     */
     public static final class Blob implements Message {
 
         public final String hash;
@@ -185,15 +197,19 @@ public final class Wire {
     public static final class Hello implements Message {
 
         public final int protocol;
+        /** The client's half of the key ({@link Seal.Half#publicKey()}); empty from a client of another protocol. */
+        public final byte[] clientKey;
 
-        public Hello(int protocol) {
+        public Hello(int protocol, byte[] clientKey) {
             this.protocol = protocol;
+            this.clientKey = clientKey == null ? new byte[0] : clientKey;
         }
 
         @Override
         public void write(DataOutputStream out) throws IOException {
             out.writeByte(HELLO);
             out.writeInt(protocol);
+            writeBytes(out, clientKey);
         }
     }
 
@@ -270,6 +286,7 @@ public final class Wire {
                 int protocol = in.readInt();
                 if (protocol != PROTOCOL)
                     throw new IOException("protocol " + protocol + ", this side speaks " + PROTOCOL);
+                byte[] key = readBytes(in, Seal.MAX_PUBLIC);
                 int n = count(in.readInt(), 4096);
                 List<Entry> entries = new ArrayList<>(n);
                 for (int i = 0; i < n; i++) {
@@ -282,11 +299,11 @@ public final class Wire {
                             in.readByte(),
                             in.readBoolean()));
                 }
-                return new Catalog(entries);
+                return new Catalog(key, entries);
             }
             case BLOB: {
                 String hash = in.readUTF();
-                int total = in.readInt(), offset = in.readInt(), len = count(in.readInt(), BLOB_PIECE);
+                int total = in.readInt(), offset = in.readInt(), len = count(in.readInt(), BLOB_PIECE + Seal.OVERHEAD);
                 byte[] data = new byte[len];
                 in.readFully(data);
                 return new Blob(hash, total, offset, data);
@@ -316,8 +333,11 @@ public final class Wire {
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
         byte type = in.readByte();
         switch (type) {
-            case HELLO:
-                return new Hello(in.readInt());
+            case HELLO: {
+                int protocol = in.readInt();
+                // an older client sends the number alone: read it, so the server can say why it gets no emotes
+                return new Hello(protocol, protocol == PROTOCOL ? readBytes(in, Seal.MAX_PUBLIC) : null);
+            }
             case WANT: {
                 int n = count(in.readInt(), 4096);
                 List<String> hashes = new ArrayList<>(n);
@@ -333,6 +353,17 @@ public final class Wire {
             default:
                 throw new IOException("unknown message " + type);
         }
+    }
+
+    private static void writeBytes(DataOutputStream out, byte[] b) throws IOException {
+        out.writeShort(b.length);
+        out.write(b);
+    }
+
+    private static byte[] readBytes(DataInputStream in, int max) throws IOException {
+        byte[] b = new byte[count(in.readUnsignedShort(), max)];
+        in.readFully(b);
+        return b;
     }
 
     private static int count(int n, int max) throws IOException {

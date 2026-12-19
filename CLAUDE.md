@@ -11,8 +11,14 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   wheel once, config form).
 * `client/`: `KeyHandler` (Z, held; release is read from the device because a screen stops key bindings),
   `WheelConfig` (`config/remoticons.cfg`), `Emotes.play` posts `EmotePlayEvent` (no animations yet).
+* `anim/` (pure): `Ease`, `Spring`, `Particles`, and `Clock` (UI seconds; can be frozen to film the screens frame by
+  frame).
 * `client/gui/`: `GuiEmoteWheel`, `GuiEmoteEditor`, `WheelRenderer` (shared by both), `Ui` (every texture path and
-  its drawn fallback), `Draw` (sectors, discs, nine-slice), `Hints` (labels with a key cap).
+  its drawn fallback), `Draw` (sectors, discs, nine-slice), `Hints` (labels with a key cap), `WheelFx` (a wheel's moving state: sliding selector,
+  lit and popping slots, stardust and bursts), `Sparkles`, `WheelAfterglow` (the wheel's way out, drawn on the HUD
+  after its screen closed so the player moves at once).
+* Light effects use additive blending (`Draw.additive`); `Draw.alpha` fades whole screens. Text goes through
+  `Draw.text` (the font renderer treats alpha under 4 as opaque). Forge event handlers must be public classes.
 
 ## Rules
 

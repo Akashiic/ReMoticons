@@ -34,14 +34,14 @@ final class Hints {
         double x0 = centered ? Math.round(x - w / 2.0) : x;
         Ui.panel(Ui.HINT, 64, 24, 8, x0, y, w, h, Ui.GOLD, 0xE6202B55, 0xE6141C3A);
         double tx = x0 + 8;
-        font.drawString(before, (int) tx, (int) y + 4, Ui.TEXT_LIGHT, false);
+        Draw.text(font, before, tx, y + 4, Ui.TEXT_LIGHT, false);
         tx += font.getStringWidth(before);
         if (key != null) {
             if (!before.isEmpty()) tx += gap;
             Ui.panel(Ui.KEY, 24, 24, 6, tx, y + 2, keyW, 12, Ui.GOLD, Ui.NAVY_LIGHT, Ui.NAVY);
             Draw.centeredText(font, key, tx + keyW / 2.0, y + 4, keyW, Ui.GOLD, false);
             tx += keyW + gap;
-            font.drawString(after, (int) tx, (int) y + 4, Ui.TEXT_LIGHT, false);
+            Draw.text(font, after, tx, y + 4, Ui.TEXT_LIGHT, false);
         }
         return w;
     }

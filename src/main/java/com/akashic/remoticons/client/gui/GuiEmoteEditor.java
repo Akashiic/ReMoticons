@@ -346,6 +346,7 @@ public class GuiEmoteEditor extends GuiScreen {
         }
         sparkle(closeX - 12, ty, 3 * (0.8 + 0.2 * Math.sin(now * 3 + 2)));
         boolean closeLit = in(mouseX, mouseY, closeX, closeY, closeS, closeS);
+        if (closeLit && buttonLit[2] < 0.05 && !closing()) Sfx.editorHover();
         buttonLit[2] = Ease.approach(buttonLit[2], closeLit ? 1 : 0, 14, dt);
         GL11.glPushMatrix();
         GL11.glTranslated(closeX + closeS / 2.0, closeY + closeS / 2.0, 0);
@@ -410,8 +411,7 @@ public class GuiEmoteEditor extends GuiScreen {
         int hoveredTile = dragging ? -1 : tileAt(mouseX, mouseY);
         String hoveredId = hoveredTile >= 0 && hoveredTile < list.size() ? list.get(hoveredTile)
             .id() : null;
-        if (hoveredId != null && !hoveredId.equals(lastHoverTile) && !closing())
-            Sfx.vary(Sfx.EDITOR_HOVER, 0.25F, 1F, 0.06F);
+        if (hoveredId != null && !hoveredId.equals(lastHoverTile) && !closing()) Sfx.editorHover();
         lastHoverTile = hoveredId;
         for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) {
             int i = (r + scroll) * cols + c;
@@ -559,6 +559,7 @@ public class GuiEmoteEditor extends GuiScreen {
         double dt) {
         boolean hov = in(mouseX, mouseY, x, y, buttonW, buttonH);
         boolean down = hov && Mouse.isButtonDown(0);
+        if (hov && buttonLit[id] < 0.05 && !closing()) Sfx.editorHover();
         buttonLit[id] = Ease.approach(buttonLit[id], hov ? 1 : 0, 14, dt);
         double lit = buttonLit[id];
         GL11.glPushMatrix();
@@ -596,7 +597,9 @@ public class GuiEmoteEditor extends GuiScreen {
             if (s >= 0 && working.get(s) != null) {
                 working.clear(s);
                 fx.poof(s);
-                Sfx.vary(Sfx.EDITOR_REMOVE, 0.55F, 1F, 0.04F);
+                Sfx.play(Sfx.EDITOR_REMOVE);
+            } else if (s >= 0) {
+                Sfx.play(Sfx.EDITOR_INVALID); // nothing to take off an empty slot
             }
             selectedId = null;
             return;
@@ -653,7 +656,7 @@ public class GuiEmoteEditor extends GuiScreen {
             && Math.abs(x - pressX) + Math.abs(y - pressY) > DRAG_THRESHOLD) {
             dragging = true;
             selectedId = null;
-            Sfx.vary(Sfx.EDITOR_PICK, 0.5F, 1F, 0.04F);
+            Sfx.play(Sfx.EDITOR_PICKUP);
             ghostX.snap(x);
             ghostY.snap(y);
         }
@@ -669,28 +672,32 @@ public class GuiEmoteEditor extends GuiScreen {
                     working.swap(pressedSlot, s);
                     fx.pop(s);
                     if (working.get(pressedSlot) != null) fx.pop(pressedSlot);
-                    Sfx.vary(Sfx.EDITOR_DROP, 0.6F, 1F, 0.03F);
+                    Sfx.play(Sfx.EDITOR_DROP);
                 } else if (s == WheelGeometry.NONE) {
                     working.clear(pressedSlot);
                     fx.poof(pressedSlot);
-                    Sfx.vary(Sfx.EDITOR_REMOVE, 0.55F, 1F, 0.04F);
+                    Sfx.play(Sfx.EDITOR_REMOVE);
                 }
             } else if (s >= 0) {
                 int was = working.indexOf(pressedId);
                 working.set(s, pressedId);
                 fx.pop(s);
                 if (was >= 0 && was != s && working.get(was) != null) fx.pop(was);
-                Sfx.vary(Sfx.EDITOR_DROP, 0.6F, 1F, 0.03F);
+                Sfx.play(Sfx.EDITOR_DROP);
+            } else {
+                Sfx.play(Sfx.EDITOR_INVALID); // a card let go outside the wheel goes back to its place
             }
         } else if (pressedSlot < 0 && pressedId != null) {
             // A click on a tile picks it; a click on the same tile again lets it go.
             selectedId = pressedId.equals(selectedId) ? null : pressedId;
-            Sfx.vary(Sfx.EDITOR_PICK, 0.5F, selectedId != null ? 1F : 0.85F, 0.03F);
+            if (selectedId != null) Sfx.play(Sfx.EDITOR_PICKUP);
         } else if (pressedSlot >= 0 && selectedId != null) {
             working.set(pressedSlot, selectedId);
             fx.pop(pressedSlot);
-            Sfx.vary(Sfx.EDITOR_DROP, 0.6F, 1F, 0.03F);
+            Sfx.play(Sfx.EDITOR_DROP);
             selectedId = null;
+        } else if (pressedSlot >= 0 && pressedId == null) {
+            Sfx.play(Sfx.EDITOR_INVALID); // an empty slot clicked with no card chosen
         }
         pressedId = null;
         pressedSlot = -1;
@@ -733,8 +740,8 @@ public class GuiEmoteEditor extends GuiScreen {
         if (closing()) return;
         if (save) WheelConfig.save(working);
         closingAt = Clock.now();
-        if (save) Sfx.play(Sfx.EDITOR_SAVE, 0.7F, 1F);
-        else Sfx.play(Sfx.EDITOR_CLOSE, 0.5F, 1F);
+        Sfx.stopHovers();
+        Sfx.play(save ? Sfx.EDITOR_SAVE : Sfx.EDITOR_CANCEL);
     }
 
     private void finishClose() {

@@ -17,6 +17,7 @@ public final class WheelConfig {
     private static Configuration config;
     private static WheelLayout wheel = WheelLayout.defaults();
     private static float soundVolume = 1F;
+    private static boolean soundEnabled = true;
 
     private WheelConfig() {}
 
@@ -29,11 +30,13 @@ public final class WheelConfig {
                 "sound",
                 "volume",
                 1.0,
-                "Volume of the wheel's and the editor's sounds, from 0 (silent) to 1. The game's master volume still "
-                    + "applies.",
+                "Volume of the wheel's and the editor's sounds, from 0 (silent) to 1. The game's Master and Players "
+                    + "volume sliders still apply.",
                 0.0,
                 1.0)
             .getDouble();
+        soundEnabled = config.get("sound", "enabled", true, "Set to false to silence the wheel and the editor.")
+            .getBoolean();
         if (config.hasChanged()) config.save();
     }
 
@@ -45,6 +48,11 @@ public final class WheelConfig {
     /** Volume of the interface sounds, 0 to 1. */
     public static float soundVolume() {
         return soundVolume;
+    }
+
+    /** Whether the interface makes sounds at all. */
+    public static boolean soundEnabled() {
+        return soundEnabled;
     }
 
     public static void save(WheelLayout layout) {

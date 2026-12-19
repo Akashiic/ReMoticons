@@ -1,0 +1,1 @@
+Requer Python 3 com numpy e scipy, FFmpeg com libvorbis e libsndfile.so.1 no Linux. Dentro de fonte/ crie os diretórios vazios masters e eclipse. Rode python livre.py. As seis pistas de origem Bruma e seus antigos retornos estão em stems.json. Horizonte usa somente as seis pistas secas. As configurações de reverb estão em livre.py e a síntese do ambiente em space.py.

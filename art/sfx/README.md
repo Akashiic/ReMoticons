@@ -1,10 +1,16 @@
 # Sons da interface
 
-Os sons do mod são o conjunto **Eclipse**, compostos e sintetizados do zero em `eclipse/`:
+Os sons tocados pelo mod são a edição **Horizonte** (do Gabriel, 2026-12-19): origem, medições e fonte em
+[`horizonte/`](horizonte/ORIGEM-E-MEDICOES.md). Eles substituem os arquivos de mesmo nome da primeira versão
+**Eclipse**, que continua aqui como referência em `eclipse/`. Comportamento no jogo com as caudas longas da Horizonte:
+**a verificar**.
+
+A primeira versão (Eclipse), composta e sintetizada do zero em `eclipse/`:
 
 * relatório (processo, técnicas, medições, limitações): [`eclipse/README.md`](eclipse/README.md);
 * licenças: [`eclipse/LICENSES.md`](eclipse/LICENSES.md);
-* gerador: `cd eclipse && python3 build.py /tmp/eclipse_out`.
+* gerador: `cd eclipse && python3 build.py /tmp/eclipse_out`. **Cuidado:** ele grava por cima dos .ogg do mod, que hoje
+  são os da Horizonte.
 
 Os .ogg ficam em `src/main/resources/assets/remoticons/sounds/eclipse/`, ligados em `assets/remoticons/sounds.json`
 (eventos `remoticons:eclipse.*`) e tocados por `client/Sfx`.

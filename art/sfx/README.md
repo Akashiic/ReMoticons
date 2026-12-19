@@ -32,3 +32,9 @@ Os .ogg ficam em `src/main/resources/assets/remoticons/sounds/eclipse/`, ligados
 | `eclipse.editor_cancel` | Returning Tide | Cancelar, X ou Esc |
 
 Volume: `config/remoticons.cfg`, `sound.volume` (0 a 1) e `sound.enabled`; no jogo, Volume geral e Jogadores.
+
+## Licença da Horizonte
+
+Confirmado pelo Gabriel em 2026-12-19: todos os sons da Horizonte, incluindo as pistas "Bruma" de onde parte a
+abertura, são síntese própria dele, sem samples nem áudio de terceiros. Podem ser distribuídos com o modpack e o
+servidor comerciais.

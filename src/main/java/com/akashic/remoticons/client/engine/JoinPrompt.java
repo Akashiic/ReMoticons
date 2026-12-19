@@ -139,7 +139,12 @@ public final class JoinPrompt {
 
     private void draw(Minecraft mc, EntityPlayer p, float pt, float focus, float fill) {
         double x = p.lastTickPosX + (p.posX - p.lastTickPosX) * pt - RenderManager.renderPosX;
-        double y = p.lastTickPosY + (p.posY - p.lastTickPosY) * pt - RenderManager.renderPosY - p.yOffset + 2.75;
+        double y = p.lastTickPosY + (p.posY - p.lastTickPosY) * pt - RenderManager.renderPosY - p.yOffset + 3.35; // the
+                                                                                                                  // label
+                                                                                                                  // clears
+                                                                                                                  // the
+                                                                                                                  // name
+                                                                                                                  // tag
         double z = p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * pt - RenderManager.renderPosZ;
         RenderManager rm = RenderManager.instance;
         GL11.glPushMatrix();

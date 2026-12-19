@@ -24,11 +24,7 @@ public final class EmoteIcons {
     public static void draw(Emote e, double x, double y, double size, int argb) {
         ResourceLocation loc = of(e);
         if (Ui.has(loc)) {
-            GL11.glColor4f(
-                ((argb >> 16) & 255) / 255f,
-                ((argb >> 8) & 255) / 255f,
-                (argb & 255) / 255f,
-                ((argb >>> 24) & 255) / 255f);
+            Draw.glColor(argb);
             Draw.tinted(loc, x, y, size, size);
             GL11.glColor4f(1, 1, 1, 1);
             return;

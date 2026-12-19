@@ -7,10 +7,12 @@ import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.util.ResourceLocation;
 
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
+import com.akashic.remoticons.anim.Ease;
 import com.akashic.remoticons.emote.Emote;
 import com.akashic.remoticons.emote.EmoteRegistry;
 import com.akashic.remoticons.wheel.WheelGeometry;
@@ -41,13 +43,20 @@ public final class WheelRenderer {
     private static final double STEP = 360.0 / SLOTS;
 
     /**
-     * @param hovered    the slot to draw highlighted, {@link WheelGeometry#CENTER} for the centre, or -2 for none
      * @param dropTarget the slot a dragged emote would land in (editor), or -1
+     * @param hidden     a slot whose emote is not drawn (being dragged), or -1
      */
-    public static void draw(double cx, double cy, double r, WheelLayout layout, int hovered, int dropTarget,
-        Center center, float time, EntityLivingBase player, int mouseX, int mouseY) {
+    public static void draw(double cx, double cy, double r, WheelLayout layout, WheelFx fx, int dropTarget, int hidden,
+        Center center, EntityLivingBase player, int mouseX, int mouseY) {
         FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+        double time = fx.time;
         GL11.glColor4f(1, 1, 1, 1);
+
+        // Behind: a breathing halo, and the turning rays behind the centre when it is lit.
+        Draw.additive(true);
+        double breathe = 0.5 + 0.5 * Math.sin(time * 1.6);
+        if (fx.ambient) Draw.glowRing(cx, cy, r * 0.95, r * 1.16, Draw.fade(0xFFE9BE58, 0.07 + 0.05 * breathe));
+        Draw.additive(false);
 
         // Base: rim, slices, separators, ornaments.
         if (Ui.has(Ui.WHEEL_BASE)) {
@@ -87,14 +96,47 @@ public final class WheelRenderer {
             Draw.sparkle(cx, cy + r, o, Ui.GOLD);
         }
 
-        // Highlighted slices.
-        for (int i = 0; i < SLOTS; i++) {
-            if (i == dropTarget) slice(cx, cy, r, i, Ui.WHEEL_SLICE_DROP, true, time);
-            else if (i == hovered) slice(cx, cy, r, i, Ui.WHEEL_SLICE_HOVER, false, time);
+        // A glint of light running round the gold rim every few seconds.
+        if (fx.ambient) {
+            double cycle = (fx.age() * 0.32 + 0.15) % 1.0;
+            if (cycle < 0.55) {
+                double a = cycle / 0.55 * 360 - 90;
+                Draw.additive(true);
+                for (int k = 0; k < 6; k++) {
+                    double w = 4 + k * 3;
+                    Draw.sector(cx, cy, r * 0.93, r * 1.005, a - w, a + w, Draw.fade(0xFFFFF1C8, 0.22 - k * 0.03));
+                }
+                Draw.additive(false);
+            }
         }
 
-        // Moon at the top.
+        // The selector: the dark slice sliding to the slot under the mouse.
+        if (fx.selectorAlpha > 0.01 && dropTarget < 0) {
+            float keep = Draw.alpha;
+            Draw.alpha = (float) (keep * Math.min(1, fx.selectorAlpha));
+            slice(cx, cy, r, fx.selector.value, Ui.WHEEL_SLICE_HOVER, false, time);
+            Draw.alpha = keep;
+            // Light pooling at the outer edge of the selected slice.
+            Draw.additive(true);
+            double a = fx.selector.value;
+            Draw.sector(
+                cx,
+                cy,
+                r * 0.6,
+                r * 0.93,
+                a - STEP / 2 + 1,
+                a + STEP / 2 - 1,
+                0x00000000,
+                Draw.fade(0xFF8FA6FF, 0.18 * fx.selectorAlpha));
+            Draw.additive(false);
+        }
+        if (dropTarget >= 0) slice(cx, cy, r, dropTarget * STEP, Ui.WHEEL_SLICE_DROP, true, time);
+
+        // Moon at the top, with a soft light around it.
         double m = r * 0.13;
+        Draw.additive(true);
+        Draw.glow(cx, cy - r, m * 2.2, Draw.fade(0xFFFFE08A, 0.22 + 0.12 * breathe));
+        Draw.additive(false);
         if (Ui.has(Ui.WHEEL_MOON)) Draw.texture(Ui.WHEEL_MOON, cx - m, cy - r - m, 2 * m, 2 * m);
         else {
             Draw.disc(cx, cy - r, m * 0.8, Ui.NAVY);
@@ -102,67 +144,132 @@ public final class WheelRenderer {
             Draw.moon(cx - m * 0.1, cy - r, m * 0.5, Ui.GOLD, Ui.NAVY);
         }
 
-        // Icons and names.
+        // Icons and names: they pop in when the wheel opens, grow and move out when lit, jump when dropped in.
         for (int i = 0; i < SLOTS; i++) {
             Emote e = EmoteRegistry.get(layout.get(i));
-            if (e == null || i == dropTarget) continue;
-            double sx = cx + WheelGeometry.slotX(i, SLOTS, LABEL * r);
-            double sy = cy + WheelGeometry.slotY(i, SLOTS, LABEL * r);
-            boolean lit = i == hovered;
+            if (e == null || i == dropTarget || i == hidden) continue;
+            double lit = fx.lit[i];
+            // The light colour follows the sliding selector, so a name turns light only once the dark slice is under
+            // it.
+            double under = fx.selectorAlpha * Math.max(
+                0,
+                1 - Math.abs(com.akashic.remoticons.anim.Ease.angleDelta(fx.selector.value, i * STEP)) / (STEP * 0.6));
+            double intro = fx.intro(i);
+            if (intro <= 0.001) continue;
+            double rad = (LABEL + 0.035 * lit) * r;
+            double sx = cx + WheelGeometry.slotX(i, SLOTS, rad);
+            double sy = cy + WheelGeometry.slotY(i, SLOTS, rad);
+            double scale = intro * (1 + 0.16 * lit) * fx.popScale(i);
+            int tint = Draw.lerp(Ui.TEXT, Ui.TEXT_LIGHT, dropTarget >= 0 ? 0 : under);
+            GL11.glPushMatrix();
+            GL11.glTranslated(sx, sy, 0);
+            GL11.glScaled(scale, scale, 1);
+            if (lit > 0.02) {
+                Draw.additive(true);
+                Draw.glow(0, -ICON * r * 0.3, ICON * r * 0.95, Draw.fade(0xFFFFE7A3, 0.22 * lit));
+                Draw.additive(false);
+            }
             double icon = ICON * r;
-            EmoteIcons.draw(e, sx - icon / 2, sy - icon * 0.8, icon, lit ? Ui.TEXT_LIGHT : Ui.TEXT);
-            double chord = 2 * LABEL * r * Math.sin(Math.toRadians(STEP / 2)) * 0.95;
-            Draw.centeredText(
-                font,
-                I18n.format(e.nameKey()),
-                sx,
-                sy + icon * 0.3,
-                chord,
-                lit ? Ui.TEXT_LIGHT : Ui.TEXT,
-                false);
+            float keep = Draw.alpha;
+            Draw.alpha = (float) (keep * Math.min(1, intro));
+            EmoteIcons.draw(e, -icon / 2, -icon * 0.8, icon, tint);
+            double chord = 2 * LABEL * r * Math.sin(Math.toRadians(STEP / 2)) * 0.95 / Math.max(1, scale);
+            Draw.centeredText(font, I18n.format(e.nameKey()), 0, icon * 0.3, chord, tint, false);
+            Draw.alpha = keep;
+            GL11.glPopMatrix();
         }
 
         // Centre.
         double c = CENTER * r;
-        boolean centerLit = hovered == WheelGeometry.CENTER && center == Center.EDIT_BUTTON;
-        if (Ui.has(centerLit ? Ui.WHEEL_CENTER_HOVER : Ui.WHEEL_CENTER)) {
+        double cl = center == Center.EDIT_BUTTON ? fx.centerLit : 0;
+        if (cl > 0.01) {
+            Draw.additive(true);
+            Draw.rays(
+                cx,
+                cy,
+                c * 0.9,
+                c * (1.55 + 0.1 * Math.sin(time * 3)),
+                16,
+                7,
+                time * 14,
+                Draw.fade(0xFFFFE08A, 0.16 * cl));
+            Draw.rays(cx, cy, c * 0.9, c * 1.3, 16, 4, -time * 9 + 11, Draw.fade(0xFFFFFFFF, 0.06 * cl));
+            Draw.additive(false);
+        }
+        GL11.glPushMatrix();
+        GL11.glTranslated(cx, cy, 0);
+        double press = 1 + 0.04 * cl + 0.015 * cl * Math.sin(time * 5);
+        GL11.glScaled(press, press, 1);
+        if (Ui.has(Ui.WHEEL_CENTER)) {
             double s = c * Ui.CENTER_SIZE / Ui.CENTER_DISC_RADIUS;
-            Draw.texture(centerLit ? Ui.WHEEL_CENTER_HOVER : Ui.WHEEL_CENTER, cx - s / 2, cy - s / 2, s, s);
+            Draw.texture(Ui.WHEEL_CENTER, -s / 2, -s / 2, s, s);
+            if (cl > 0.01 && Ui.has(Ui.WHEEL_CENTER_HOVER)) {
+                float keep = Draw.alpha;
+                Draw.alpha = (float) (keep * cl);
+                Draw.texture(Ui.WHEEL_CENTER_HOVER, -s / 2, -s / 2, s, s);
+                Draw.alpha = keep;
+            }
         } else {
-            if (centerLit) Draw.sector(cx, cy, c, c * 1.25, 0, 360, 0xC0F6D57A, 0x00F6D57A);
-            Draw.disc(cx, cy, c, centerLit ? Ui.NAVY_LIGHT : Ui.NAVY, Ui.NAVY);
-            Draw.ring(cx, cy, c - 1.5, c, Ui.GOLD);
+            if (cl > 0.01) Draw.sector(0, 0, c, c * 1.25, 0, 360, Draw.fade(0xC0F6D57A, cl), 0x00F6D57A);
+            Draw.disc(0, 0, c, Draw.lerp(Ui.NAVY, Ui.NAVY_LIGHT, cl), Ui.NAVY);
+            Draw.ring(0, 0, c - 1.5, c, Ui.GOLD);
+        }
+        if (cl > 0.01) {
+            // A bright rim that pulses while the button is under the mouse.
+            Draw.additive(true);
+            Draw.glowRing(0, 0, c * 0.86, c * 1.12, Draw.fade(0xFFFFE08A, cl * (0.3 + 0.12 * Math.sin(time * 6))));
+            Draw.additive(false);
         }
         if (center == Center.EDIT_BUTTON) {
             double icon = c * 0.95;
-            if (Ui.has(Ui.WHEEL_CENTER_ICON))
-                Draw.texture(Ui.WHEEL_CENTER_ICON, cx - icon / 2, cy - icon * 0.72, icon, icon);
-            else slidersGlyph(cx, cy - c * 0.25, c * 0.42, centerLit);
-            Draw.centeredText(
-                font,
-                I18n.format("remoticons.wheel.edit"),
-                cx,
-                cy + c * 0.28,
-                c * 1.7,
-                Ui.TEXT_LIGHT,
-                true);
-        } else if (player != null) {
-            drawPlayer(cx, cy, c, player, mouseX, mouseY);
+            double spin = cl * Math.sin(time * 2.2) * 6;
+            GL11.glPushMatrix();
+            GL11.glTranslated(0, -icon * 0.22, 0);
+            GL11.glRotated(spin, 0, 0, 1);
+            double iconScale = 1 + 0.1 * Ease.outBack(cl);
+            GL11.glScaled(iconScale, iconScale, 1);
+            if (Ui.has(Ui.WHEEL_CENTER_ICON)) Draw.texture(Ui.WHEEL_CENTER_ICON, -icon / 2, -icon / 2, icon, icon);
+            else slidersGlyph(0, 0, c * 0.42, cl > 0.5);
+            GL11.glPopMatrix();
+            Draw.centeredText(font, I18n.format("remoticons.wheel.edit"), 0, c * 0.28, c * 1.7, Ui.TEXT_LIGHT, true);
         }
+        GL11.glPopMatrix();
+        if (center == Center.PLAYER && player != null) drawPlayer(cx, cy, c, player, mouseX, mouseY);
+
+        // Sparkles on top.
+        Sparkles.draw(fx.dust, cx, cy, r, time);
+        Sparkles.draw(fx.burst, cx, cy, r, time);
     }
 
-    private static void slice(double cx, double cy, double r, int i, net.minecraft.util.ResourceLocation tex,
-        boolean drop, float time) {
-        double a = i * STEP;
+    /** A highlighted slice turned to {@code angle} degrees (slot directions are multiples of 45). */
+    private static void slice(double cx, double cy, double r, double angle, ResourceLocation tex, boolean drop,
+        double time) {
         if (Ui.has(tex)) {
             double s = r * Ui.BASE_SIZE / Ui.BASE_RIM_RADIUS;
             GL11.glPushMatrix();
             GL11.glTranslated(cx, cy, 0);
-            GL11.glRotated(a, 0, 0, 1);
+            GL11.glRotated(angle, 0, 0, 1);
             Draw.texture(tex, -s / 2, -s / 2, s, s);
+            if (drop) dropArrow(0, -LABEL * r, r, time);
             GL11.glPopMatrix();
+            if (!drop) sliceSparkles(cx, cy, r, angle, time);
+            else {
+                Draw.additive(true);
+                double p = 0.5 + 0.5 * Math.sin(time * 6);
+                Draw.sector(
+                    cx,
+                    cy,
+                    r * SLICE_INNER,
+                    r * SLICE_OUTER,
+                    angle - STEP / 2,
+                    angle + STEP / 2,
+                    Draw.fade(0xFFE9BE58, 0.05 + 0.1 * p),
+                    0x00000000);
+                Draw.additive(false);
+            }
             return;
         }
+        double a = angle;
         Draw.sector(
             cx,
             cy,
@@ -173,7 +280,6 @@ public final class WheelRenderer {
             Ui.NAVY_LIGHT,
             Ui.NAVY);
         if (drop) {
-            // Dashed gold outline and an arrow pointing in.
             double r0 = SLICE_INNER * r + 3, r1 = SLICE_OUTER * r - 3;
             for (double s : new double[] { -1, 1 }) {
                 double e = Math.toRadians(a + s * (STEP / 2 - 2));
@@ -186,24 +292,43 @@ public final class WheelRenderer {
                     3,
                     Ui.GOLD);
             }
-            double sx = cx + WheelGeometry.slotX(i, SLOTS, LABEL * r),
-                sy = cy + WheelGeometry.slotY(i, SLOTS, LABEL * r);
-            double h = r * 0.08 * (1 + 0.15 * Math.sin(time * 6));
-            if (Ui.has(Ui.DROP_ARROW)) Draw.texture(Ui.DROP_ARROW, sx - h, sy - h, 2 * h, 2 * h);
-            else {
-                Draw.line(sx, sy - h, sx, sy + h * 0.3, Math.max(2, h * 0.45), Ui.GOLD);
-                Draw.diamond(sx, sy + h * 0.35, h * 0.7, h * 0.55, Ui.GOLD);
-            }
+            GL11.glPushMatrix();
+            GL11.glTranslated(cx, cy, 0);
+            GL11.glRotated(a, 0, 0, 1);
+            dropArrow(0, -LABEL * r, r, time);
+            GL11.glPopMatrix();
         } else {
-            // A few sparkles twinkling in the highlighted slice.
-            double[][] spots = { { -0.35, 0.86 }, { 0.38, 0.84 }, { -0.25, 0.5 }, { 0.3, 0.52 } };
-            for (int k = 0; k < spots.length; k++) {
-                double ang = Math.toRadians(a + spots[k][0] * STEP);
-                double rr = (SLICE_INNER + (SLICE_OUTER - SLICE_INNER) * spots[k][1]) * r;
-                double tw = 0.6 + 0.4 * Math.sin(time * 4 + k * 1.7);
-                Draw.sparkle(cx + Math.sin(ang) * rr, cy - Math.cos(ang) * rr, Math.max(1.5, r * 0.025 * tw), Ui.GOLD);
-            }
+            sliceSparkles(cx, cy, r, a, time);
         }
+    }
+
+    private static void dropArrow(double x, double y, double r, double time) {
+        double bob = Math.sin(time * 7) * r * 0.025;
+        double h = r * 0.08;
+        if (Ui.has(Ui.DROP_ARROW)) {
+            Draw.additive(true);
+            Draw.glow(x, y + bob, h * 2, Draw.fade(0xFFFFE08A, 0.35));
+            Draw.additive(false);
+            Draw.texture(Ui.DROP_ARROW, x - h, y - h + bob, 2 * h, 2 * h);
+        } else {
+            Draw.line(x, y - h + bob, x, y + h * 0.3 + bob, Math.max(2, h * 0.45), Ui.GOLD);
+            Draw.diamond(x, y + h * 0.35 + bob, h * 0.7, h * 0.55, Ui.GOLD);
+        }
+    }
+
+    /** A few sparkles twinkling in the highlighted slice. */
+    private static void sliceSparkles(double cx, double cy, double r, double a, double time) {
+        double[][] spots = { { -0.35, 0.86 }, { 0.38, 0.84 }, { -0.25, 0.5 }, { 0.3, 0.52 }, { 0.05, 0.95 } };
+        Draw.additive(true);
+        for (int k = 0; k < spots.length; k++) {
+            double ang = Math.toRadians(a + spots[k][0] * STEP);
+            double rr = (SLICE_INNER + (SLICE_OUTER - SLICE_INNER) * spots[k][1]) * r;
+            double tw = 0.5 + 0.5 * Math.sin(time * 4 + k * 1.7);
+            double x = cx + Math.sin(ang) * rr, y = cy - Math.cos(ang) * rr;
+            Draw.sparkle(x, y, Math.max(1.5, r * 0.03 * tw), Draw.fade(0xFFFFE7A3, 0.4 + 0.6 * tw));
+            Draw.glow(x, y, r * 0.05, Draw.fade(0xFFFFE7A3, 0.25 * tw));
+        }
+        Draw.additive(false);
     }
 
     /** The "edit" icon drawn in code: three gold sliders. */

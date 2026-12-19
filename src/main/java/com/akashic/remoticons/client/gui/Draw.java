@@ -17,12 +17,26 @@ public final class Draw {
 
     private static final int ARC_STEPS_PER_TURN = 96;
 
+    /** Multiplies the alpha of everything drawn: screens fading in and out set it. */
+    public static float alpha = 1;
+    private static boolean additive;
+
+    /** Additive blending, for light: glows, rays, sparkles. Remember to turn it off. */
+    public static void additive(boolean on) {
+        additive = on;
+    }
+
+    private static void blend() {
+        GL11.glEnable(GL11.GL_BLEND);
+        if (additive) GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
+        else GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+    }
+
     private static void beginFlat() {
         GL11.glDisable(GL11.GL_TEXTURE_2D);
-        GL11.glEnable(GL11.GL_BLEND);
+        blend();
         GL11.glDisable(GL11.GL_ALPHA_TEST);
         GL11.glDisable(GL11.GL_CULL_FACE);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glShadeModel(GL11.GL_SMOOTH);
     }
 
@@ -30,11 +44,27 @@ public final class Draw {
         GL11.glShadeModel(GL11.GL_FLAT);
         GL11.glEnable(GL11.GL_ALPHA_TEST);
         GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glColor4f(1, 1, 1, 1);
     }
 
     private static void color(Tessellator t, int argb) {
-        t.setColorRGBA((argb >> 16) & 255, (argb >> 8) & 255, argb & 255, (argb >>> 24) & 255);
+        t.setColorRGBA((argb >> 16) & 255, (argb >> 8) & 255, argb & 255, (int) (((argb >>> 24) & 255) * alpha));
+    }
+
+    /** The colour with its alpha multiplied by f. */
+    public static int fade(int argb, double f) {
+        int a = (int) Math.round(((argb >>> 24) & 255) * Math.max(0, Math.min(1, f)));
+        return a << 24 | (argb & 0xFFFFFF);
+    }
+
+    /** Sets the GL colour (for tinted textures), with {@link #alpha} applied. */
+    public static void glColor(int argb) {
+        GL11.glColor4f(
+            ((argb >> 16) & 255) / 255f,
+            ((argb >> 8) & 255) / 255f,
+            (argb & 255) / 255f,
+            ((argb >>> 24) & 255) / 255f * alpha);
     }
 
     private static double px(double cx, double r, double deg) {
@@ -202,7 +232,7 @@ public final class Draw {
     public static void texture(ResourceLocation loc, double x, double y, double w, double h, double u0, double v0,
         double u1, double v1) {
         // Untinted: the font renderer leaves its text colour in the GL state.
-        GL11.glColor4f(1, 1, 1, 1);
+        GL11.glColor4f(1, 1, 1, alpha);
         tinted(loc, x, y, w, h, u0, v0, u1, v1);
     }
 
@@ -216,8 +246,10 @@ public final class Draw {
         Minecraft.getMinecraft()
             .getTextureManager()
             .bindTexture(loc);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        // The art is painted smooth, at twice the GUI size: filter it smoothly when it is scaled.
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        blend();
         GL11.glDisable(GL11.GL_ALPHA_TEST);
         Tessellator t = Tessellator.instance;
         t.startDrawingQuads();
@@ -227,6 +259,7 @@ public final class Draw {
         t.addVertexWithUV(x, y, 0, u0, v0);
         t.draw();
         GL11.glEnable(GL11.GL_ALPHA_TEST);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
     }
 
     /**
@@ -255,9 +288,62 @@ public final class Draw {
         GL11.glPushMatrix();
         GL11.glTranslated(x, y, 0);
         GL11.glScalef(s, s, 1);
-        font.drawString(text, -w / 2, 0, argb, shadow);
+        text(font, text, -w / 2.0, 0, argb, shadow);
+        GL11.glPopMatrix();
+        return s;
+    }
+
+    /**
+     * Text with {@link #alpha} applied. The font renderer treats an alpha under 4 as opaque, so nearly transparent
+     * text is not drawn at all.
+     */
+    public static void text(FontRenderer font, String text, double x, double y, int argb, boolean shadow) {
+        int a = (int) (((argb >>> 24) & 255) * alpha);
+        if (a < 8) return;
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glPushMatrix();
+        GL11.glTranslated(x - (int) x, y - (int) y, 0);
+        font.drawString(text, (int) x, (int) y, a << 24 | (argb & 0xFFFFFF), shadow);
         GL11.glPopMatrix();
         GL11.glColor4f(1, 1, 1, 1);
-        return s;
+    }
+
+    /** Light rays fanning out from (cx, cy): {@code count} wedges from r0 to r1, turned by {@code turn} degrees. */
+    public static void rays(double cx, double cy, double r0, double r1, int count, double width, double turn,
+        int argb) {
+        double step = 360.0 / count;
+        for (int i = 0; i < count; i++) {
+            double a = turn + i * step;
+            sector(cx, cy, r0, r1, a - width / 2, a + width / 2, argb, argb & 0x00FFFFFF);
+        }
+    }
+
+    /** A soft round glow: bright in the middle, fading to nothing at r. */
+    public static void glow(double cx, double cy, double r, int argb) {
+        disc(cx, cy, r, argb, argb & 0x00FFFFFF);
+    }
+
+    /** A soft ring of light between r0 and r1, brightest at its middle. */
+    public static void glowRing(double cx, double cy, double r0, double r1, int argb) {
+        double m = (r0 + r1) / 2;
+        sector(cx, cy, r0, m, 0, 360, argb & 0x00FFFFFF, argb);
+        sector(cx, cy, m, r1, 0, 360, argb, argb & 0x00FFFFFF);
+    }
+
+    /** Limits drawing to a GUI rectangle (no transforms in between), or lifts the limit with null. */
+    public static void scissor(double[] rect) {
+        if (rect == null) {
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        int f = new net.minecraft.client.gui.ScaledResolution(mc, mc.displayWidth, mc.displayHeight).getScaleFactor();
+        GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        GL11.glScissor(
+            (int) (rect[0] * f),
+            (int) (mc.displayHeight - (rect[1] + rect[3]) * f),
+            (int) Math.ceil(rect[2] * f),
+            (int) Math.ceil(rect[3] * f));
     }
 }

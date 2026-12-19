@@ -8,6 +8,8 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
+import com.akashic.remoticons.anim.Clock;
+import com.akashic.remoticons.anim.Ease;
 import com.akashic.remoticons.client.Emotes;
 import com.akashic.remoticons.client.KeyHandler;
 import com.akashic.remoticons.client.WheelConfig;
@@ -18,15 +20,20 @@ import com.akashic.remoticons.wheel.WheelLayout;
 
 /**
  * The wheel shown while the key is held. The mouse points at a slot; letting the key go uses that emote. A click uses
- * it at once; a click on the centre opens the editor.
+ * it at once; a click on the centre opens the editor. It spins open, the selector slides between slots, and when it
+ * closes {@link WheelAfterglow} plays its way out over the game.
  */
 public class GuiEmoteWheel extends GuiScreen {
 
-    private static final double OPEN_SECONDS = 0.12;
+    private static final double OPEN_SECONDS = 0.28;
 
     private final WheelLayout layout = WheelConfig.wheel();
-    private final long openedAt = System.nanoTime();
+    private final double openedAt = Clock.now();
+    private final WheelFx fx = new WheelFx(openedAt);
+    private double last = openedAt;
     private int hovered = WheelGeometry.NONE;
+    private int bottomHintKey;
+    private double bottomHintAt = openedAt;
     private boolean done;
 
     @Override
@@ -62,35 +69,68 @@ public class GuiEmoteWheel extends GuiScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        int now = hit(mouseX, mouseY);
-        if (now != hovered && (now == WheelGeometry.CENTER || emoteAt(now) != null)) tick();
-        hovered = now;
-        if (!done && !keyHeld()) {
-            release();
-            return;
-        }
+        double now = Clock.now();
+        double dt = Math.max(0, Math.min(0.05, now - last));
+        last = now;
+        int at = hit(mouseX, mouseY);
+        if (at != hovered && (at == WheelGeometry.CENTER || emoteAt(at) != null)) tick(at == WheelGeometry.CENTER);
+        hovered = at;
+        // Read before drawing, acted on after: this frame still shows the wheel, the next one its afterglow.
+        boolean letGo = !done && !keyHeld();
+        fx.update(now, dt, hovered, emoteAt(hovered) != null ? hovered : -1);
 
-        drawGradientRect(0, 0, width, height, 0x30000000, 0x50000000);
-        float time = (System.nanoTime() - openedAt) / 1e9f;
-        double k = Math.min(1, time / OPEN_SECONDS);
-        double ease = 1 - (1 - k) * (1 - k);
+        double t = now - openedAt;
+        double k = Ease.clamp01(t / OPEN_SECONDS);
         double cx = centerX(), cy = centerY(), r = radius();
+
+        // The world dims, darkest around the wheel.
+        double dim = Ease.outCubic(t / 0.2);
+        drawGradientRect(0, 0, width, height, (int) (0x30 * dim) << 24, (int) (0x58 * dim) << 24);
+        Draw.glow(cx, cy, r * 1.9, Draw.fade(0xFF050814, 0.45 * dim));
 
         GL11.glPushMatrix();
         GL11.glTranslated(cx, cy, 0);
-        GL11.glScaled(0.85 + 0.15 * ease, 0.85 + 0.15 * ease, 1);
+        double scale = Ease.lerp(0.55, 1, Ease.outBack(k));
+        GL11.glScaled(scale, scale, 1);
+        GL11.glRotated(-28 * (1 - Ease.outCubic(k)), 0, 0, 1);
         GL11.glTranslated(-cx, -cy, 0);
-        WheelRenderer
-            .draw(cx, cy, r, layout, hovered, -1, WheelRenderer.Center.EDIT_BUTTON, time, null, mouseX, mouseY);
+        Draw.alpha = (float) Ease.outCubic(t / 0.18);
+        WheelRenderer.draw(cx, cy, r, layout, fx, -1, -1, WheelRenderer.Center.EDIT_BUTTON, null, mouseX, mouseY);
         GL11.glPopMatrix();
 
+        // Labels: the top one slides in from the left, the bottom one pops when its text changes.
         int key = KeyHandler.WHEEL.getKeyCode();
-        Hints.draw("remoticons.wheel.hold", key, 8, 8, false);
-        String bottom;
-        if (hovered == WheelGeometry.CENTER) bottom = "remoticons.wheel.click_to_edit";
-        else if (emoteAt(hovered) != null) bottom = "remoticons.wheel.release";
-        else bottom = "remoticons.wheel.empty";
-        Hints.draw(bottom, key, cx, Math.min(height - 20, cy + r + 10), true);
+        double top = Ease.outCubic(Ease.progress(now, openedAt, 0.08, 0.3));
+        Draw.alpha = (float) top;
+        Hints.draw("remoticons.wheel.hold", key, 8 - 24 * (1 - top), 8, false);
+        int bottom;
+        String bottomKey;
+        if (hovered == WheelGeometry.CENTER) {
+            bottom = 1;
+            bottomKey = "remoticons.wheel.click_to_edit";
+        } else if (emoteAt(hovered) != null) {
+            bottom = 2;
+            bottomKey = "remoticons.wheel.release";
+        } else {
+            bottom = 3;
+            bottomKey = "remoticons.wheel.empty";
+        }
+        if (bottom != bottomHintKey) {
+            bottomHintKey = bottom;
+            bottomHintAt = now;
+        }
+        double pop = Ease.outBack(Ease.progress(now, bottomHintAt, 0, 0.22));
+        double in = Ease.outCubic(Ease.progress(now, openedAt, 0.1, 0.3));
+        double hy = Math.min(height - 20, cy + r + 10) + 14 * (1 - in);
+        Draw.alpha = (float) (in * Math.min(1, 0.3 + pop));
+        GL11.glPushMatrix();
+        GL11.glTranslated(cx, hy + 8, 0);
+        double hs = 0.85 + 0.15 * pop;
+        GL11.glScaled(hs, hs, 1);
+        Hints.draw(bottomKey, key, 0, -8, true);
+        GL11.glPopMatrix();
+        Draw.alpha = 1;
+        if (letGo) release();
     }
 
     /** Whether the wheel's key is still held. */
@@ -98,15 +138,17 @@ public class GuiEmoteWheel extends GuiScreen {
         return KeyHandler.isWheelKeyDown();
     }
 
-    private void tick() {
+    private void tick(boolean center) {
         mc.getSoundHandler()
-            .playSound(PositionedSoundRecord.func_147674_a(new ResourceLocation("gui.button.press"), 2.0F));
+            .playSound(
+                PositionedSoundRecord.func_147674_a(new ResourceLocation("gui.button.press"), center ? 1.6F : 2.0F));
     }
 
     /** The key was let go: use the emote under the cursor, if any, and go back to the game. */
     private void release() {
         done = true;
         Emote e = emoteAt(hovered);
+        WheelAfterglow.start(layout, fx, e != null ? hovered : -1, width, height, radius());
         mc.displayGuiScreen(null);
         mc.setIngameFocus();
         if (e != null) Emotes.play(e);
@@ -122,18 +164,16 @@ public class GuiEmoteWheel extends GuiScreen {
             hovered = at;
             release();
         } else if (button == 1) {
-            done = true;
-            mc.displayGuiScreen(null);
-            mc.setIngameFocus();
+            hovered = WheelGeometry.NONE;
+            release();
         }
     }
 
     @Override
     protected void keyTyped(char c, int keyCode) {
         if (keyCode == Keyboard.KEY_ESCAPE) {
-            done = true;
-            mc.displayGuiScreen(null);
-            mc.setIngameFocus();
+            hovered = WheelGeometry.NONE;
+            release();
         }
     }
 

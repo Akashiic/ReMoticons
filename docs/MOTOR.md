@@ -112,7 +112,9 @@ era um jogador falso do teste, posto direto no cliente).
 Visto também no TEOF 7.1 (2026-12-19): servidor Crucible com os arquivos do servidor de produção (sem os plugins de
 rede, login e Discord) e o cliente TEOF completo, um jogador só. A lista lida das subpastas, o download, os nomes dos
 `.emote.json`, o aviso "esperando alguém segurar o botão", e o aceno, o sentar e a espera do colo no corpo vanilla, no
-modelo padrão do 3D Futura Engine (`builtin:default`) e num modelo do servidor (`gojosensei`, 90 ossos).
+modelo padrão do 3D Futura Engine (`builtin:default`), no Steve e na Alex do 3D Futura Engine
+(`builtin:misc/2_steve`, `builtin:misc/1_alex`) e num modelo do servidor (`gojosensei`, 90 ossos). E o
+`/remoticons reload` com o servidor ligado: o emote trocado foi baixado de novo pelo cliente.
 
 **A conferir no jogo:**
 

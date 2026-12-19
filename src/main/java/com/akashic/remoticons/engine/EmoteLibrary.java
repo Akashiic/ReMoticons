@@ -22,7 +22,9 @@ import com.google.gson.JsonParser;
 /**
  * The emotes of a server: every {@code .animation.json} under a folder, subfolders included (in name order, so the
  * order is the same on every start), with an optional icon {@code <id>.png} and an optional {@code <id>.emote.json}
- * ({@code {"name": "Dançar"}}) anywhere in the same tree. Files are kept as bytes by their SHA-1, which is what
+ * ({@code {"name": "Dançar"}}) anywhere in the same tree, or, for a file with one emote, beside it with the file's own
+ * name ({@code colo.animation.json}, {@code colo.emote.json}, {@code colo.png}). Files are kept as bytes by their
+ * SHA-1, which is what
  * clients cache them by. An id found twice keeps the first; problems go to {@link #warnings}, never stop the rest.
  * No Minecraft classes.
  */
@@ -145,7 +147,9 @@ public final class EmoteLibrary {
                     continue;
                 }
                 String iconHash = "";
+                // <id>.png anywhere, else, for a file with one emote, the one beside it with the file's own name
                 File icon = icons.get(d.id());
+                if (icon == null && defs.size() == 1) icon = sibling(f, ".png");
                 if (icon != null) {
                     try {
                         if (icon.length() > MAX_ICON) {
@@ -160,7 +164,9 @@ public final class EmoteLibrary {
                         warnings.add(relative(root, icon) + ": " + e.getMessage());
                     }
                 }
-                emotes.put(d.id(), new Loaded(d, name(d.id(), metas.get(d.id()), warnings, root), hash, iconHash, rel));
+                File meta = metas.get(d.id());
+                if (meta == null && defs.size() == 1) meta = sibling(f, ".emote.json");
+                emotes.put(d.id(), new Loaded(d, name(d.id(), meta, warnings, root), hash, iconHash, rel));
                 used = true;
             }
             if (used && !blobs.containsKey(hash)) {
@@ -195,6 +201,20 @@ public final class EmoteLibrary {
                 putFirst(icons, EmoteDef.sanitize(n.substring(0, n.length() - ".png".length())), f);
             }
         }
+    }
+
+    /** {@code dance.animation.json} → {@code dance<ext>} in the same folder, or null. */
+    private static File sibling(File animation, String ext) {
+        String n = animation.getName();
+        String stem = n.substring(0, n.length() - ".animation.json".length());
+        File[] files = animation.getParentFile()
+            .listFiles();
+        if (files == null) return null;
+        for (File g : files) {
+            if (g.isFile() && g.getName()
+                .equalsIgnoreCase(stem + ext)) return g;
+        }
+        return null;
     }
 
     private static void putFirst(Map<String, File> map, String key, File f) {

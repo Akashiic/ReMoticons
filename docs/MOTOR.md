@@ -18,7 +18,7 @@ Na pasta do servidor (onde o `server.jar` roda, ao lado de `server.properties`):
 │  ├─ acenar.animation.json
 │  ├─ sentar.animation.json
 │  ├─ sentar.emote.json      (opcional: o nome na roda)
-│  └─ sit.png                (opcional: o ícone)
+│  └─ sentar.png             (opcional: o ícone)
 └─ duplas/
    ├─ colo.animation.json
    └─ colo.emote.json
@@ -46,10 +46,13 @@ modelo-base [`docs/emote-rig/`](emote-rig/) (ossos e pivôs na parte 5 do [`ASSE
   `dance`. Um arquivo pode ter várias animações (vários emotes).
 * **Laço:** "Loop" marcado = toca até o jogador se mexer; sem laço = uma vez só; "Hold on last frame" = para na última
   pose e fica (sentar, deitar) até o jogador se mexer.
-* **Nome na roda:** `<id>.emote.json` com `{"name": "Sentar no chão"}`, em qualquer lugar da pasta. Sem ele, a roda
-  usa a tradução do mod (para os ids que o mod conhece) ou o próprio id.
-* **Ícone:** `<id>.png`, branco em fundo transparente (a roda pinta na cor dela), como os da parte 3 do `ASSETS.md`.
-  Sem ícone, a roda usa o do mod para os ids que ele conhece, ou a inicial do nome.
+* **Nome na roda:** um `.emote.json` com `{"name": "Sentar no chão"}`, com o mesmo nome do arquivo da animação e ao
+  lado dele (`sentar.animation.json` + `sentar.emote.json`), ou com o id do emote em qualquer lugar da pasta
+  (`sit.emote.json`). O do id vale primeiro; o do lado só vale quando o arquivo tem um emote só. Sem nenhum, a roda usa
+  a tradução do mod (para os ids que o mod conhece) ou o próprio id.
+* **Ícone:** um `.png` pelas mesmas regras (`sentar.png` ao lado, ou `sit.png`), branco em fundo transparente (a roda
+  pinta na cor dela), como os da parte 3 do `ASSETS.md`. Sem ícone, a roda usa o do mod para os ids que ele conhece,
+  ou a inicial do nome.
 * Expressões Molang (texto no lugar de número) ainda não são lidas: viram 0, com aviso no log.
 
 ### Emotes de interação (2 a 4 jogadores)
@@ -106,11 +109,14 @@ Visto no cliente de desenvolvimento (servidor integrado, sem tela, com capturas)
 sentar (descendo pelo `root`), o botão "Segure para entrar" sobre quem espera, e o colo com dois jogadores (o segundo
 era um jogador falso do teste, posto direto no cliente).
 
+Visto também no TEOF 7.1 (2026-12-19): servidor Crucible com os arquivos do servidor de produção (sem os plugins de
+rede, login e Discord) e o cliente TEOF completo, um jogador só. A lista lida das subpastas, o download, os nomes dos
+`.emote.json`, o aviso "esperando alguém segurar o botão", e o aceno, o sentar e a espera do colo no corpo vanilla, no
+modelo padrão do 3D Futura Engine (`builtin:default`) e num modelo do servidor (`gojosensei`, 90 ossos).
+
 **A conferir no jogo:**
 
 * dois jogadores de verdade num servidor dedicado (o pedido de entrar, o encaixe, a sincronia, o Shift);
-* no Crucible e com o modpack TEOF (outros mods que mexem no `ModelBiped` e no jogador; o Aether);
-* jogadores com modelo do 3D Futura Engine (os ossos, o `root` em volta do modelo, o colo com modelos de tamanhos
-  diferentes);
+* o colo com modelos do 3D Futura Engine de tamanhos diferentes;
 * cliente sem o mod num servidor com ele, e o contrário (deveria entrar nos dois casos);
 * emotes grandes e muitos jogadores baixando ao mesmo tempo.

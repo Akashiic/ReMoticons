@@ -185,6 +185,23 @@ class EngineTest {
     }
 
     @Test
+    void namesAndIconsBesideTheFileCount(@TempDir Path dir) throws IOException {
+        File root = dir.toFile();
+        // the file is named in Portuguese, the emote inside is "wave": the name and icon beside it still apply
+        write(root, "solo/acenar.animation.json", WAVE);
+        write(root, "solo/acenar.emote.json", "{\"name\": \"Acenar\"}");
+        write(root, "solo/acenar.png", "png");
+        // a file with two emotes: a file-named meta would be ambiguous, so it is not used
+        write(root, "duplas/varios.animation.json", CARRY);
+        write(root, "duplas/varios.emote.json", "{\"name\": \"Vários\"}");
+        EmoteLibrary l = EmoteLibrary.scan(root);
+        assertEquals("Acenar", l.get("wave").name);
+        assertNotNull(l.blob(l.get("wave").iconHash));
+        assertEquals("", l.get("carry").name);
+        assertEquals("", l.get("dance").name);
+    }
+
+    @Test
     void theProtocolRoundTrips() throws IOException {
         Wire.Catalog c = (Wire.Catalog) Wire.decodeFromServer(
             Wire.encode(new Wire.Catalog(Arrays.asList(new Wire.Entry("wave", "Acenar", sha('a'), "", 1)))));

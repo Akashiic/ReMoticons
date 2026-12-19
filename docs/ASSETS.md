@@ -35,6 +35,29 @@ certa, ele substitui o desenho do código, peça por peça. Dá para mandar aos 
    estica nos dois. Por isso: desenhe os cantos (com os ornamentos) dentro da medida de canto indicada, e deixe as bordas
    e o miolo **uniformes** (sem desenho que fique estranho esticado; o veio do mármore pode, se for suave).
 
+## Qualidade, arquivo-fonte e camadas
+
+* **Entrega final:** só os PNGs da lista, já no tamanho final e já recortados. O mod não lê PSD, camadas nem pastas
+  extras.
+* **Arquivo-fonte (guarde e, se puder, mande junto num .zip à parte):** um `.psd`, `.kra` (Krita) ou `.afphoto` por
+  grupo (`roda`, `editor`, `emotes`), desenhado em **4x** (o dobro da entrega; por exemplo a base da roda em
+  1024 x 1024). Assim dá para refazer em outra resolução sem redesenhar.
+* **Camadas que eu sugiro no fonte** (os nomes ajudam se eu precisar mexer depois):
+  * `sombra` (separada, para eu poder tirar se ficar pesada no jogo);
+  * `moldura` (o dourado, com o brilho em camada de cima `moldura_brilho`);
+  * `marmore` (o fundo creme, com `marmore_veios` por cima);
+  * `ornamentos` (estrelinhas, lua);
+  * `guias` (círculos dos raios 91, 96, 226, 240, as linhas das 8 fatias): **escondida** na exportação.
+* **Exportação:** PNG 32 bits, sem perda, **sem** "otimizar para web" que reduza cores (nada de PNG de 8 bits/paleta,
+  ele estraga o degradê do dourado e o brilho). Perfil de cor **sRGB**. Alfa "reto" (não pré-multiplicado), que é o
+  padrão do Photoshop, Krita e Aseprite.
+* **Bordas:** antialias normal (bordas suaves). O mod desenha as texturas com filtro suave, então não precisa ser pixel
+  art. Se preferir pixel art, me avise que eu troco o filtro para "nítido".
+* **Transparência:** onde for transparente, deixe 100% transparente (alfa 0), sem "sujeira" de pixel quase invisível
+  em volta, que aparece como contorno escuro no jogo.
+* **Peças, não telas inteiras:** cada item da lista é uma peça separada; não mande a tela montada como uma imagem só.
+  As peças marcadas como 9-slice são exatamente uma caixa só (canto + borda + miolo), não a caixa já no tamanho da tela.
+
 ---
 
 ## Parte 1: a roda (`wheel/`)
@@ -221,7 +244,73 @@ A roda é montada em camadas, de baixo para cima: base, fatia destacada, lua, í
 
 ---
 
-## Resumo: os 39 arquivos
+## Parte 5: animações dos emotes
+
+**Por padrão eu faço as animações.** Você não precisa mandar nada desta parte: escrevo cada emote em código, no
+formato abaixo, e te mostro em vídeo/captura para aprovar. Se quiser animar algum você mesmo (ou mudar um que eu fiz),
+siga este formato que ele entra direto.
+
+### O que já fica certo, sem arte
+
+* **Animações das telas** (a roda abrindo, a fatia brilhando, as estrelinhas piscando, o cartão pulsando, a seta de
+  "solte aqui") são feitas em código. Não mande sprite sheet nem GIF para elas.
+
+### Formato das animações de emote (se você for fazer alguma)
+
+* **Programa:** Blockbench, projeto do tipo **"Bedrock Entity"** (ou "Generic Model"), usando o **modelo do jogador
+  padrão** (64 x 64, braços largos "Steve"). O mod aplica a mesma animação nos braços finos ("Alex").
+* **Ossos (bones), com estes nomes exatos**, pivôs nos lugares do jogador do Minecraft:
+
+  | Osso | Pivô (em pixels, a partir dos pés) |
+  |---|---|
+  | `body` | 0, 24, 0 |
+  | `head` | 0, 24, 0 |
+  | `right_arm` | -5, 22, 0 |
+  | `left_arm` | 5, 22, 0 |
+  | `right_leg` | -1.9, 12, 0 |
+  | `left_leg` | 1.9, 12, 0 |
+  | `root` (opcional, pai de todos) | 0, 0, 0 |
+
+  `root` serve para mover o boneco inteiro (pular, girar, deitar). Não crie ossos novos: o 1.7.10 só tem estas partes
+  no jogador.
+* **Canais:** rotação e posição em todos; escala só no `root` (e com cuidado). Sem morph e sem troca de textura.
+* **Taxa:** chaves em **20 por segundo** (o tique do Minecraft). O mod interpola entre elas a cada quadro, então
+  60 fps no jogo ficam suaves. Curvas: linear ou "catmullrom" (as duas o mod entende); "bezier" ainda não.
+* **Exportação:** *File > Export > Export Bedrock Animations* → um arquivo `.animation.json` por emote, com a animação
+  chamada `animation.remoticons.<id>` (por exemplo `animation.remoticons.dance`). Caminho no mod:
+  `assets/remoticons/animations/<id>.animation.json`.
+* **Laço:** marque "Loop" nos emotes que ficam até o jogador se mexer (dançar, sentar, deitar, pensar); deixe sem laço
+  os de uma vez só (acenar, aplaudir, sim, não, comemorar, rir, pular, girar, vitória). Nos de laço, o primeiro e o
+  último quadro precisam ser iguais.
+* **Entrada e saída:** comece e termine na pose em pé normal (tudo em zero). O mod mistura 0,15 s na entrada e na saída
+  para não "pular".
+* **Câmera:** em primeira pessoa o jogador não vê o corpo; a animação vale para os outros jogadores e para a terceira
+  pessoa. Não anime a câmera.
+
+### A lista de emotes e o que eu pretendo fazer em cada um
+
+| id | Nome | Duração | Laço | Ideia |
+|---|---|---|---|---|
+| `wave` | Acenar | 1,5 s | não | braço direito sobe e acena 3 vezes |
+| `dance` | Dançar | 2 s | sim | passinho lado a lado, braços alternando para cima |
+| `clap` | Aplaudir | 1,5 s | não | mãos batendo na frente do peito, 4 palmas |
+| `yes` | Sim | 1 s | não | cabeça acena para baixo 2 vezes, polegar (braço) para frente |
+| `no` | Não | 1 s | não | cabeça balança para os lados 2 vezes |
+| `sit` | Sentar | 0,6 s de entrada | sim | pernas para frente, corpo desce 10 px, parado |
+| `lie` | Deitar | 0,8 s de entrada | sim | `root` gira 90° para trás, deitado no chão |
+| `cheer` | Comemorar | 1,5 s | não | os dois braços para cima, pulinho |
+| `laugh` | Rir | 1,5 s | não | corpo sacode, mão na barriga |
+| `think` | Pensar | 2 s | sim | mão no queixo, cabeça inclinada |
+| `jump` | Pular | 1 s | não | agacha e pula (só o `root`, sem sair do lugar no servidor) |
+| `spin` | Girar | 1 s | não | `root` dá uma volta de 360° |
+| `victory` | Vitória | 2 s | não | braços para cima em V, segura no alto |
+
+*(A forma de tocar a animação no jogo, e de os outros jogadores verem, é a próxima etapa do código; está "a verificar"
+no jogo.)*
+
+---
+
+## Resumo: os 40 arquivos
 
 | # | Arquivo | Tamanho | Tipo |
 |---|---|---|---|

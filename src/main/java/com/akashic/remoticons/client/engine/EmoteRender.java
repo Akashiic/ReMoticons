@@ -40,6 +40,8 @@ public final class EmoteRender {
         public final Pose pose;
         public final float weight;
         boolean pushed;
+        /** Posed on a YSM model by a screen's draw: the pose is taken back after it (see {@link #after}). */
+        boolean screenPose;
 
         Frame(Pose pose, float weight) {
             this.pose = pose;
@@ -106,7 +108,11 @@ public final class EmoteRender {
                 f.pushed = true;
             }
         }
-        if (FuturaBridge.isModelled(p) && !onModel) FuturaBridge.pose(p, f.pose, w);
+        // isModelled only tells of players drawn in the world, and in first person the local player is not: a
+        // screen's draw (the editor's preview) poses the model anyway; on a vanilla player the pose is never read
+        if (!onModel && (worldDrawn || FuturaBridge.isModelled(p))) {
+            f.screenPose = FuturaBridge.pose(p, f.pose, w) && worldDrawn;
+        }
         drawing.put(p, f);
     }
 
@@ -123,7 +129,10 @@ public final class EmoteRender {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void after(RenderPlayerEvent.Post event) {
         Frame f = drawing.remove(event.entityPlayer);
-        if (f != null && f.pushed) GL11.glPopMatrix();
+        if (f == null) return;
+        if (f.pushed) GL11.glPopMatrix();
+        // a preview's pose must not linger into the next frame's world draw (third person, editor open)
+        if (f.screenPose) FuturaBridge.clearPose(event.entityPlayer);
     }
 
     /**

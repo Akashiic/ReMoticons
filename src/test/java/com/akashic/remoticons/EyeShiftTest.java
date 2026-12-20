@@ -54,4 +54,16 @@ class EyeShiftTest {
         double[] v = EyeShift.eyes(0, null, new float[] { 90, 0, 0 }, null);
         assertTrue(v[1] < 0.1, "eyes at " + v[1]);
     }
+
+    @Test
+    void carriedAcrossTheArmsHasHisHeadOffToOneSide() {
+        // the carry's carried role (root turned -90 about y and -115 about z, body bent 50): he lies across the
+        // carrier's arms, so his eyes are well to one side of the carrier's middle and about at his chest, not
+        // in front of the carrier's face (the old fixed spot, 1.35 up and 0.4 ahead, was 0.8 blocks off)
+        double[] v = EyeShift
+            .eyes(0, new float[] { 11.7f, 18, -2.2f }, new float[] { 0, -90, -115 }, new float[] { 50, 0, 0 });
+        assertEquals(0.74, Math.abs(v[0]), 0.02, "to the side");
+        assertEquals(1.18, v[1], 0.02, "high");
+        assertTrue(Math.abs(v[2]) < 0.2, "ahead " + v[2]);
+    }
 }

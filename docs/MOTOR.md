@@ -128,9 +128,17 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
   3D Futura Engine (`CARRY_ON_RIDER`: 0,4 acima e 0,4 à frente dos pés de quem carrega, no giro do corpo dele).
 * **No corpo vanilla**: tocam os quadros do próprio arquivo (`@carrier` com os braços para frente, `@carried` deitado
   de lado com o `root`).
-* **Câmera de quem é carregado:** os olhos ficam 1,35 bloco acima dos pés de quem carrega e 0,4 à frente, então em
-  primeira pessoa ele olha para frente por cima dos braços de quem carrega (sem isso a câmera ficava dentro da cabeça
-  dele). Feito no cliente pelo `EntityMountedOffsetMixin` (altura e posição do montado só quando é um carregar).
+* **Câmera de quem é carregado:** a câmera fica na cabeça dele, onde ela é desenhada (2026-12-20, pedido do
+  Gabriel). Deitado de lado nos braços, a cabeça vai para um lado de quem carrega: no colo de exemplo, uns 0,7 bloco
+  para o lado e 1,2 de altura. A conta usa o `root` e o osso `body` do papel carregado, os mesmos que desenham o
+  corpo (`Carry.riderEyes`, `body/EyeShift`). Com o 3D Futura Engine usa a pose do `carryon:princess` do modelo
+  padrão no lugar do `CARRY_ON_RIDER`; um modelo com o seu próprio princess pode deitar o jogador um pouco diferente.
+  Antes a câmera ficava num ponto fixo (1,35 de altura, 0,4 à frente), na frente do rosto de quem carrega. Feito no
+  cliente pelo `EntityMountedOffsetMixin` (altura e posição do montado só quando é um carregar). Visto no cliente de
+  teste (corpo vanilla); **com modelo 3D e no TEOF, a conferir**.
+  Para comparar: no Carry On (código atual do autor) quem é carregado fica 0,4 acima e 0,6 à frente dos pés de quem carrega, e a
+  câmera fica na altura normal dos olhos a partir daí (uns 2 blocos), sem seguir a cabeça; o YSM só toca o
+  `carryon:princess` e não mexe na câmera. O Carry On também prende o olhar do carregado a 30° do de quem carrega.
 * **Protocolo:** o catálogo leva o `carry` (desde o protocolo 2), então cliente e servidor precisam ser atualizados
   juntos.
 

@@ -15,10 +15,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.NetHandlerPlayServer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.world.Teleporter;
 import net.minecraft.world.WorldServer;
 
 import com.akashic.remoticons.Net;
@@ -67,6 +69,8 @@ public final class ServerEngine {
     private static final class Client {
 
         int entity;
+        /** The world it was last told about (what it drew was dropped when it changed). */
+        int dimension;
         /** The client's half of the key, as it sent it, and the server's half and the key of this connection. */
         final byte[] clientKey;
         final Seal.Half half;
@@ -108,6 +112,11 @@ public final class ServerEngine {
     public static void start(MinecraftServer server) {
         current = new ServerEngine(server);
         current.reload();
+        ServerEngine e = current;
+        BukkitTeleports.start(
+            entity -> current == e && e.sessions.carried(entity),
+            entity -> e.effects.notice(entity, "carried_teleport", ""),
+            entity -> e.sessions.carrierMoved(entity, e.tick));
     }
 
     public static void stop() {
@@ -235,7 +244,12 @@ public final class ServerEngine {
             EntityPlayerMP p = player(a.entity());
             if (p == null) return;
             p.fallDistance = 0;
-            p.playerNetServerHandler.setPlayerLocation(x, y, z, yaw, p.rotationPitch);
+            BukkitTeleports.ours++;
+            try {
+                p.playerNetServerHandler.setPlayerLocation(x, y, z, yaw, p.rotationPitch);
+            } finally {
+                BukkitTeleports.ours--;
+            }
         }
 
         @Override
@@ -255,6 +269,15 @@ public final class ServerEngine {
 
         @Override
         public void dismount(int rider, int carrier) {
+            BukkitTeleports.ours++;
+            try {
+                down(rider, carrier);
+            } finally {
+                BukkitTeleports.ours--;
+            }
+        }
+
+        private void down(int rider, int carrier) {
             EntityPlayerMP r = player(rider), c = player(carrier);
             if (r == null) return;
             if (c != null && r.ridingEntity == c) r.mountEntity(null);
@@ -266,7 +289,64 @@ public final class ServerEngine {
             r.fallDistance = 0;
             r.playerNetServerHandler.setPlayerLocation(at[0], feet, at[1], c.rotationYaw + 180, r.rotationPitch);
         }
+
+        @Override
+        public boolean bring(Sessions.Actor rider, Sessions.Actor carrier) {
+            EntityPlayerMP r = player(rider.entity()), c = player(carrier.entity());
+            if (r == null || c == null) return false;
+            r.fallDistance = 0;
+            // on Crucible through Bukkit: every world, and the other plugins (a protected region) may say no
+            Boolean done = BukkitTeleports.bring(r.getUniqueID(), c.getUniqueID());
+            boolean ok = done != null ? done : bringForge(r, c);
+            if (ok) ReMoticons.LOG.info(
+                "{} brought along to {} (carry emote, after a teleport)",
+                r.getCommandSenderName(),
+                c.getCommandSenderName());
+            return ok;
+        }
     };
+
+    /** Without Bukkit: the one carried is moved to the carrier, to his world first when it is another. */
+    private boolean bringForge(EntityPlayerMP r, EntityPlayerMP c) {
+        BukkitTeleports.ours++;
+        try {
+            if (r.ridingEntity != null) r.mountEntity(null);
+            double x = c.posX, y = c.posY - c.yOffset, z = c.posZ;
+            float yaw = c.rotationYaw;
+            if (r.dimension != c.dimension) {
+                WorldServer to = server.worldServerForDimension(c.dimension);
+                if (to == null) return false;
+                server.getConfigurationManager()
+                    .transferPlayerToDimension(r, c.dimension, new Teleporter(to) {
+
+                        @Override
+                        public void placeInPortal(Entity e, double px, double py, double pz, float pyaw) {
+                            e.setLocationAndAngles(x, y, z, yaw, e.rotationPitch);
+                            e.motionX = e.motionY = e.motionZ = 0;
+                        }
+
+                        @Override
+                        public boolean placeInExistingPortal(Entity e, double px, double py, double pz, float pyaw) {
+                            placeInPortal(e, px, py, pz, pyaw);
+                            return true;
+                        }
+
+                        @Override
+                        public boolean makePortal(Entity e) {
+                            return true;
+                        }
+
+                        @Override
+                        public void removeStalePortalLocations(long time) {}
+                    });
+                if (r.dimension != c.dimension) return false;
+            }
+            r.playerNetServerHandler.setPlayerLocation(x, y, z, yaw, r.rotationPitch);
+            return true;
+        } finally {
+            BukkitTeleports.ours--;
+        }
+    }
 
     // -- messages ------------------------------------------------------------------------------------------------
 
@@ -367,6 +447,7 @@ public final class ServerEngine {
         }
         Client c = new Client(h.clientKey.clone(), half, key);
         c.entity = p.getEntityId();
+        c.dimension = p.dimension;
         c.catalogTick = tick;
         clients.put(id, c); // a client that starts over gets everyone's emotes again (its told list is empty)
         send(p, c.catalog(library));
@@ -515,6 +596,7 @@ public final class ServerEngine {
     void tick() {
         tick++;
         sessions.tick(tick, world, effects);
+        if (tick % 100 == 0) BukkitTeleports.check();
         for (Object o : server.getConfigurationManager().playerEntityList) {
             EntityPlayerMP viewer = (EntityPlayerMP) o;
             Client c = clients.get(viewer.getUniqueID());
@@ -522,6 +604,11 @@ public final class ServerEngine {
             if (c.entity != viewer.getEntityId()) {
                 // respawned: a new entity, and the client dropped what it was drawing
                 c.entity = viewer.getEntityId();
+                c.told.clear();
+            }
+            if (c.dimension != viewer.dimension) {
+                // another world (a teleport keeps the entity id): told again what is played around him
+                c.dimension = viewer.dimension;
                 c.told.clear();
             }
             tell(viewer, c);
@@ -633,7 +720,11 @@ public final class ServerEngine {
 
         @SubscribeEvent
         public void onDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-            if (current != null) current.sessions.stop(event.player.getEntityId(), current.effects);
+            if (current == null) return;
+            int e = event.player.getEntityId();
+            // a carry follows its carrier to another world (and brings back a carried player who was moved away)
+            if (current.sessions.carrying(e) || current.sessions.carried(e)) return;
+            current.sessions.stop(e, current.effects);
         }
 
         public static void register() {

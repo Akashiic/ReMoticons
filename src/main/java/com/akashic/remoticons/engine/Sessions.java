@@ -19,7 +19,8 @@ import java.util.Map;
  * button over him. Another player within {@link Rules#joinRange} who holds the button takes the next role: he is
  * moved to that role's place in the scene and held there. When every role is taken, all start together. Either
  * leaving (stop, death, logout, another world) ends it for all; waiting too long ends it too.</li>
- * <li>A <b>carry</b> emote ({@link EmoteDef#carry()}) waits the same way, but whoever joins is put to ride the
+ * <li>A <b>carry</b> emote ({@link EmoteDef#carry()}) waits too, but its starter is not held (he walks freely and
+ * clients draw no pose until someone is picked up), and whoever joins is put to ride the
  * starter, as with the mod Carry On: from then on nobody is held, the carrier walks where he likes with the other in
  * his arms. It ends when either leaves (Shift+Z on the client, or the one carried no longer riding), and the one
  * carried is then put down in front of the carrier. The starter may also pick someone up himself
@@ -74,6 +75,15 @@ public final class Sessions {
         public double soloSlack = 0.25;
         /** How far a held player may drift before he is put back. */
         public double holdSlack = 0.5;
+        /**
+         * In a carry, how far (blocks) the one carried may be from the carrier, not riding him, before he counts as
+         * moved away by a teleport rather than got down: he is then brought back into the carrier's arms.
+         */
+        public double followRange = 3;
+        /** After the carrier moved or the one carried was brought to him, the ticks he has to be mounted again. */
+        public int followTicks = 40;
+        /** How many times in a row the one carried is brought to the carrier before the carry ends. */
+        public int followTries = 3;
     }
 
     /** What the engine wants done in the world. */
@@ -93,6 +103,15 @@ public final class Sessions {
          * when both are still there. Either may be gone.
          */
         void dismount(int rider, int carrier);
+
+        /**
+         * A carry goes on after a teleport: {@code rider} is taken to where {@code carrier} is, in whatever world (he
+         * is
+         * mounted again once there). False when that could not be done (the carry then ends).
+         */
+        default boolean bring(Actor rider, Actor carrier) {
+            return false;
+        }
     }
 
     /** One emote being played, by one or more players. */
@@ -106,6 +125,10 @@ public final class Sessions {
         final Map<String, Integer> members = new LinkedHashMap<>();
         long since;
         boolean waiting;
+        /** A carry: until when (tick) the one carried, close to the carrier and not riding, is mounted again. */
+        long remountUntil = Long.MIN_VALUE;
+        /** A carry: how many times in a row the one carried was brought to the carrier. */
+        int brought;
         long version;
 
         Session(EmoteDef emote, int dimension, double x, double y, double z, float yaw, long since) {
@@ -169,6 +192,34 @@ public final class Sessions {
     /** The session a player is in, or null. */
     public Session of(int entity) {
         return byEntity.get(entity);
+    }
+
+    /** Whether this player is carried in a carry under way (he may not teleport away). */
+    public boolean carried(int entity) {
+        Session s = byEntity.get(entity);
+        return s != null && s.emote.carry()
+            && !s.waiting
+            && !Integer.valueOf(entity)
+                .equals(s.members.get(s.emote.carrier()));
+    }
+
+    /** Whether this player carries someone in a carry under way. */
+    public boolean carrying(int entity) {
+        Session s = byEntity.get(entity);
+        return s != null && s.emote.carry()
+            && !s.waiting
+            && Integer.valueOf(entity)
+                .equals(s.members.get(s.emote.carrier()));
+    }
+
+    /**
+     * The carrier was teleported (the server ejects his rider then): the one carried is brought to him and mounted
+     * again, even when the jump was short.
+     */
+    public void carrierMoved(int entity, long now) {
+        if (!carrying(entity)) return;
+        Session s = byEntity.get(entity);
+        s.remountUntil = Math.max(s.remountUntil, now + rules.followTicks);
     }
 
     /** Every player in a session. */
@@ -317,6 +368,11 @@ public final class Sessions {
             public void dismount(int rider, int host) {
                 fx.dismount(rider, host);
             }
+
+            @Override
+            public boolean bring(Actor rider, Actor host) {
+                return fx.bring(rider, host);
+            }
         };
         join(t, carrier.entity(), world, now, told);
         return byEntity.get(target) == s;
@@ -328,12 +384,13 @@ public final class Sessions {
         for (Session s : new ArrayList<>(byEntity.values())) {
             if (seen.contains(s)) continue;
             seen.add(s);
-            String why = check(s, now, world);
+            String why = s.emote.carry() && !s.waiting ? checkCarry(s, now, world, fx) : check(s, now, world);
             if (why != null) {
                 endSession(s, fx, why);
                 continue;
             }
-            if (!s.emote.interaction() || (s.emote.carry() && !s.waiting)) continue;
+            // a carry holds nobody: waiting, the starter walks freely; under way, the carrier walks with his rider
+            if (!s.emote.interaction() || s.emote.carry()) continue;
             for (Map.Entry<String, Integer> e : s.members.entrySet()) {
                 Actor m = world.actor(e.getValue());
                 double[] p = s.spot(e.getKey());
@@ -348,7 +405,6 @@ public final class Sessions {
 
     /** Why a session must end now, or null. */
     private String check(Session s, long now, World world) {
-        if (s.emote.carry() && !s.waiting) return checkCarry(s, world);
         for (int e : s.members.values()) {
             Actor m = world.actor(e);
             if (m == null || !m.free() || m.dimension() != s.dimension) return "left";
@@ -362,15 +418,35 @@ public final class Sessions {
         return null;
     }
 
-    /** A carry under way: the carrier free, the one carried still riding him. */
-    private static String checkCarry(Session s, World world) {
+    /**
+     * A carry under way: the carrier free, the one carried riding him, in whatever world the carrier is. When a
+     * teleport took them apart (the carrier went somewhere, which ejects his rider; or the one carried was moved away),
+     * the one carried is brought back to the carrier and mounted again; close to him and not riding, without a teleport
+     * just before, he got down and it ends.
+     */
+    private String checkCarry(Session s, long now, World world, Effects fx) {
         Integer carrierId = s.members.get(s.emote.carrier());
         Actor carrier = carrierId == null ? null : world.actor(carrierId);
-        if (carrier == null || !carrier.free() || carrier.dimension() != s.dimension) return "left";
+        if (carrier == null || !carrier.free()) return "left";
         for (int e : s.members.values()) {
             if (e == carrierId) continue;
             Actor m = world.actor(e);
-            if (m == null || !m.alive() || m.vehicle() != carrierId || m.dimension() != s.dimension) return "left";
+            if (m == null || !m.alive()) return "left";
+            boolean together = m.dimension() == carrier.dimension();
+            if (together && m.vehicle() == carrierId) {
+                s.brought = 0;
+                continue;
+            }
+            boolean close = together
+                && dist(m.x(), m.y(), m.z(), carrier.x(), carrier.y(), carrier.z()) <= rules.followRange;
+            if (close && now <= s.remountUntil) {
+                fx.mount(m, carrier);
+                continue;
+            }
+            if (close) return "left"; // he got down
+            if (s.brought >= rules.followTries || !fx.bring(m, carrier)) return "left";
+            s.brought++;
+            s.remountUntil = now + rules.followTicks;
         }
         return null;
     }

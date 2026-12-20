@@ -88,6 +88,8 @@ public final class EmoteRender {
         Playing pl = worldDrawn ? engine.inScreen(p.getEntityId()) : engine.playing(p.getEntityId());
         if (pl == null) return;
         EmoteDef def = engine.def(pl.emote);
+        // waiting in a carry, he walks as always: only the file's @wait, if any, until he picks someone up
+        if (pl.poseless(def)) return;
         Animation a = pl.animation(def);
         if (a == null) return;
         double now = engine.now(event.partialRenderTick);
@@ -102,8 +104,8 @@ public final class EmoteRender {
         if (!worldDrawn) {
             if (carried) {
                 f.pushed = Carry.place(p, a, t, onModel, event.partialRenderTick);
-            } else if (!carrying) {
-                // the carrier walks where he likes: drawn where he is
+            } else if (!carrying && !pl.walkingWait(def)) {
+                // the carrier walks where he likes (and so does a carry's starter while he waits): drawn where he is
                 place(p, pl, def, a, t, w, event.partialRenderTick);
                 f.pushed = true;
             }

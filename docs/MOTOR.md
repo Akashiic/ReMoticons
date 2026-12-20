@@ -66,7 +66,7 @@ Uma animação por papel, com `@papel` no fim do nome, no mesmo arquivo:
 ```
 animation.remoticons.carry@carrier   quem começa (o primeiro do arquivo)
 animation.remoticons.carry@carried   quem entra
-animation.remoticons.carry@wait      (opcional) o que quem começou faz enquanto espera
+animation.remoticons.carry@wait      (opcional) pose de quem começou enquanto espera andando (sem ela: nenhuma)
 ```
 
 * Todos os papéis são feitos **na mesma cena do Blockbench**, com o mesmo ponto zero: o `root` de cada papel diz onde
@@ -91,11 +91,29 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
 
 * O primeiro papel carrega, o segundo é carregado. Quem entra (G) **monta** em quem começou, como num cavalo: o
   servidor faz o `mountEntity`, então a posição, a câmera e a sincronia com os outros jogadores são as do vanilla.
+* **Esperando, quem começou anda livre e sem pose** (2026-12-20, pedido do Gabriel): o colo é ligado na roda, o
+  jogador continua andando, pulando e correndo normalmente, com o botão "Segure para entrar" sobre ele. **Quem
+  decide a pose da espera é o arquivo**: sem `carry@wait` nenhuma pose é desenhada; com `carry@wait`, ela é tocada só
+  nos ossos (braços, cabeça) enquanto ele anda, sem prender o corpo no lugar. A pose de carregar só começa quando
+  alguém entra (G) ou é pego com um clique.
+  A espera acaba nos mesmos 60 s, com Shift+Z, ou se ele montar em algo, dormir ou mudar de mundo. **A conferir no
+  jogo.**
 * **Quem carrega anda, pula e corre** com o emote ligado (as teclas não ficam presas, ao contrário das outras
   interações). Quem é carregado **desce com Shift+Z**; quem carrega para o emote com Shift+Z. Shift sozinho não faz o carregado
   descer (o cliente segura o agachar dele, porque o vanilla desmonta quem agacha montado) e, em quem carrega, só agacha. Nos dois casos o carregado é
   posto no chão **à frente** de quem carregava, virado para ele (ou nos pés dele, se não houver espaço).
-* Acaba também se um dos dois morrer, sair, mudar de mundo, ou se o carregado deixar de estar montado.
+* Acaba também se um dos dois morrer ou sair do servidor.
+* **Teleportes** (2026-12-20): se quem carrega se teleporta (Essentials `/tpa`, `/home`, `/spawn`, `/warp`, `/tp`, um
+  mod, outro mundo ou dimensão), quem está no colo **vai junto**: o servidor o leva até quem carrega e o monta de novo
+  no tique seguinte. Quem está **no colo não consegue se teleportar**: o teleporte é cancelado e ele vê "Você está no
+  colo de alguém: Shift+Z para descer antes de se teleportar". Se um mod o tirar de lá mesmo assim, ele é trazido de
+  volta ao colo. Se outro plugin recusar levar o carregado (uma região protegida, por exemplo), ou se em 3 tentativas
+  ele não chegar, o colo acaba. Num servidor Crucible isso passa pelos eventos `PlayerTeleportEvent` e
+  `PlayerPortalEvent` do Bukkit (`server/BukkitTeleports`, por reflexão: o mod continua sem depender do Bukkit); sem
+  Bukkit, o mod leva o carregado sozinho e não tem como cancelar o teleporte dele, só trazê-lo de volta. Troca de
+  servidor pelo Velocity não entra: quem carrega sai do servidor e o colo acaba. Os ouvintes foram conferidos contra o
+  `SimplePluginManager` de verdade da API do Bukkit (cancelar, não cancelar o teleporte do próprio mod, voltar depois de
+  um `/reload`); **no jogo, a conferir**.
 * Só pode carregar quem está livre (vivo, sem montar nada, sem dormir); quem entra para o emote solo que fazia.
 * **Pegar com um clique** (protocolo 5): enquanto espera no emote de carregar, quem começou pode clicar (botão
   esquerdo ou direito) em outro jogador perto, e ele vai para o colo sem segurar F. O clique não bate nem usa o item da
@@ -115,6 +133,19 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
   dele). Feito no cliente pelo `EntityMountedOffsetMixin` (altura e posição do montado só quando é um carregar).
 * **Protocolo:** o catálogo leva o `carry` (desde o protocolo 2), então cliente e servidor precisam ser atualizados
   juntos.
+
+## A câmera segue o corpo
+
+Quando o emote abaixa ou move o jogador (sentar, ajoelhar, deitar, se curvar), a câmera vai junto, em primeira e em
+terceira pessoa: os olhos ficam onde o emote põe a cabeça (`body/EyeShift`, `client/engine/EmoteCamera`, mixin
+`EntityRendererCameraMixin` no fim do `orientCamera`). Conta o `root` (posição e giro) e o osso `body`, que dobra na
+cintura e leva a cabeça (anatomia do YSM); o giro da própria cabeça não, para a câmera continuar olhando para onde o
+jogador olha. Entra e sai com a mesma transição do emote. Vale para o corpo vanilla e para o modelo 3D (a conta é a
+do esqueleto do emote, a mesma para os dois). O colo fica de fora: quem é carregado já tem a câmera no colo.
+
+Visto no cliente de desenvolvimento (2026-12-20, emote "sentar" com `root` y -11): de pé a mira fica no bloco à altura
+dos olhos (1,62); sentado ela desce para perto de 0,93, e em terceira pessoa a câmera gira em volta da cabeça abaixada.
+**No TEOF, a conferir** (outros mods que mexem na câmera).
 
 ## Os dois corpos
 

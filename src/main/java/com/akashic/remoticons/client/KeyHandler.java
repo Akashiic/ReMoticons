@@ -33,6 +33,8 @@ public final class KeyHandler {
     }
 
     private boolean checkedRoulette;
+    /** Whether the wheel's key was down at the last tick, to open the wheel once per press. */
+    private boolean wasDown;
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
@@ -43,7 +45,13 @@ public final class KeyHandler {
             checkedRoulette = true;
             FuturaBridge.takeZFromRoulette(WHEEL);
         }
-        boolean pressed = WHEEL.isPressed();
+        // The press is read from the device, not from WHEEL.isPressed(): in 1.7.10 only one binding per key gets the
+        // presses, so another mod's binding on the same key (in TEOF: Kunftig's lock-on, MPS, NEI on Z) left the
+        // wheel dead. A press that began while a screen was open (typing a Z in the chat) does not count.
+        while (WHEEL.isPressed()) {}
+        boolean down = isWheelKeyDown();
+        boolean pressed = down && !wasDown;
+        wasDown = down;
         if (pressed && mc.currentScreen == null && mc.thePlayer != null && mc.inGameHasFocus) {
             mc.displayGuiScreen(new GuiEmoteWheel());
         }

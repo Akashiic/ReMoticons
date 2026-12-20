@@ -210,6 +210,14 @@ public final class FuturaBridge {
         }
     }
 
+    /** Takes back a pose given with {@link #pose} (futura3d clears it on an empty bone list). */
+    public static void clearPose(EntityPlayer player) {
+        if (SET_BONE_POSE == null || player == null) return;
+        try {
+            boolean ignored = (boolean) SET_BONE_POSE.invokeExact(player, new String[0], new float[0], 0f);
+        } catch (Throwable ignored) {}
+    }
+
     /** Whether futura3d plays Carry On's carrying ({@link #setCarryOn}). */
     public static boolean carriesOn() {
         return SET_CARRY_ON != null;

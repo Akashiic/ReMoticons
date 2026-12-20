@@ -13,6 +13,8 @@ import net.minecraft.util.MathHelper;
 
 import org.lwjgl.opengl.GL11;
 
+import com.akashic.remoticons.body.Bone;
+import com.akashic.remoticons.body.EyeShift;
 import com.akashic.remoticons.client.FuturaBridge;
 import com.akashic.remoticons.engine.Animation;
 import com.akashic.remoticons.engine.EmoteDef;
@@ -28,9 +30,10 @@ import com.akashic.remoticons.engine.Placement;
  * {@code carryon:princess}, and the one carried is drawn at futura3d's {@code CARRY_ON_RIDER} from the carrier's
  * feet; on the vanilla body (or an older futura3d) the emote's keyframes pose them, and the carried role's
  * {@code root} is its place in the carrier's frame (his feet, facing his body).</li>
- * <li>The one carried sees from about where his head is drawn: a ridden player lifts his rider by
+ * <li>The one carried sees from where his head is drawn ({@link #riderEyes}): a ridden player lifts his rider by
  * {@code getMountedYOffset} (0.75 of his height, 2.5 blocks up for the rider's eyes), right over his head, so while
- * he carries his rider is put lower and in front of him ({@code EntityMountedOffsetMixin}).</li>
+ * he carries his rider is put at his own head in the carrier's arms, lying across them, off to one side
+ * ({@code EntityMountedOffsetMixin}).</li>
  * </ul>
  * Client thread.
  */
@@ -47,40 +50,92 @@ public final class Carry {
     private Carry() {}
 
     /**
+     * The pose of the default model's {@code carryon:princess} in 3D Futura Engine (its {@code Root} and
+     * {@code UpBody}), which every model without its own plays: the root's pixels as drawn (the model's positions times
+     * the default model's height scale, 0.7, see futura3d's {@code CarryOnStates.princessScale}), its turn, and the
+     * upper body's bend. Used for where the one carried sees from when futura3d plays the carry; a model with its own
+     * princess may hold him a little differently.
+     */
+    static final float[] PRINCESS_ROOT_POS = { 16.7f * 0.7f, 25.5f * 0.7f, 6f * 0.7f };
+
+    static final float[] PRINCESS_ROOT_ROT = { 0, -90, -115 };
+    static final float[] PRINCESS_BODY_ROT = { 50, 0, 0 };
+
+    /**
+     * Where the eyes of the one {@code carrier} carries in a carry emote are now, from the carrier's feet, in world
+     * blocks (x y z): where his head is drawn, so his camera sees from his own head. The pose is the one he is drawn
+     * in: futura3d's {@code carryon:princess} at its rider spot when futura3d plays the carry, else the carried role's
+     * {@code root} and {@code body} keyframes ({@link #place}); before his emote has reached this client, the fixed
+     * spot {@link #RIDER_EYES} high and {@link #RIDER_AHEAD} ahead.
+     *
+     * @return the eyes, or null when he carries nobody in a carry emote
+     */
+    static double[] riderEyes(Entity carrier) {
+        // the client's world only: the integrated server of singleplayer and LAN shares the class, and keeps vanilla
+        if (!(carrier instanceof EntityPlayer) || carrier.worldObj == null || !carrier.worldObj.isRemote) return null;
+        ClientEngine engine = ClientEngine.INSTANCE;
+        Playing p = engine.playing(carrier.getEntityId());
+        EmoteDef def = p == null ? null : engine.def(p.emote);
+        if (p == null || p.stopping() || !p.carrying(def)) return null;
+        Entity rider = carrier.riddenByEntity;
+        if (rider == null) return null;
+        float body = carrier instanceof EntityLivingBase ? ((EntityLivingBase) carrier).renderYawOffset
+            : carrier.rotationYaw;
+        float[] rider3d = FuturaBridge.carriesOn() ? FuturaBridge.carryOnRider() : null;
+        if (rider3d != null) {
+            // futura3d draws him at its rider spot (up, and forward: the frame's -z), then the princess's root
+            float[] pos = { PRINCESS_ROOT_POS[0], PRINCESS_ROOT_POS[1] + rider3d[0] * 16,
+                PRINCESS_ROOT_POS[2] - rider3d[1] * 16 };
+            return EyeShift.eyes(body, pos, PRINCESS_ROOT_ROT, PRINCESS_BODY_ROT);
+        }
+        Playing r = engine.playing(rider.getEntityId());
+        Animation a = r == null || !def.carry() || !r.emote.equals(p.emote) ? null : r.animation(def);
+        if (a != null) {
+            float t = r.time(def, engine.now(0));
+            return EyeShift.eyes(
+                body,
+                a.rootOffset(t),
+                a.rootRotation(t),
+                a.sample(t)
+                    .rotation(Bone.BODY));
+        }
+        double[] at = Placement.ahead(0, 0, body, RIDER_AHEAD);
+        return new double[] { at[0], RIDER_EYES, at[1] };
+    }
+
+    /**
      * Whether {@code carrier} carries someone in a carry emote now; then the height {@code getMountedYOffset} should
-     * give: his rider's eyes at {@link #RIDER_EYES} above his feet (a rider is placed at
+     * give: his rider's eyes where {@link #riderEyes} puts them (a rider is placed at
      * {@code posY + getMountedYOffset() + rider.getYOffset()}, and the local player's {@code posY} is his eyes).
      *
      * @return the offset, or NaN when he carries nobody
      */
     public static double mountedYOffset(Entity carrier) {
-        // the client's world only: the integrated server of singleplayer and LAN shares the class, and keeps vanilla
-        if (!(carrier instanceof EntityPlayer) || carrier.worldObj == null || !carrier.worldObj.isRemote)
-            return Double.NaN;
-        ClientEngine engine = ClientEngine.INSTANCE;
-        Playing p = engine.playing(carrier.getEntityId());
-        if (p == null || p.stopping() || !p.carrying(engine.def(p.emote))) return Double.NaN;
+        double[] eyes = riderEyes(carrier);
+        return eyes == null ? Double.NaN : offsetFor(carrier, eyes[1]);
+    }
+
+    /** {@code getMountedYOffset} that puts the rider's eyes {@code eyes} above the carrier's feet. */
+    private static double offsetFor(Entity carrier, double eyes) {
         Entity rider = carrier.riddenByEntity;
-        if (rider == null) return Double.NaN;
         // rider eyes = carrier.posY + offset + rider.getYOffset() + (eyes over rider.posY: 1.62 - rider.yOffset)
         double riderEyesOverPos = 1.62 - rider.yOffset;
-        return RIDER_EYES - carrier.yOffset - rider.getYOffset() - riderEyesOverPos;
+        return eyes - carrier.yOffset - rider.getYOffset() - riderEyesOverPos;
     }
 
     /**
-     * Puts the one carried where his eyes go ({@link #mountedYOffset} high, {@link #RIDER_AHEAD} in front of the
-     * carrier's body) in place of {@code updateRiderPosition}'s spot on top of the carrier; false when the carrier
-     * carries nobody in a carry emote. Only his camera and name tag use this spot: his body is drawn by
-     * {@link #place}.
+     * Puts the one carried where his eyes go ({@link #riderEyes}: where his head is drawn) in place of
+     * {@code updateRiderPosition}'s spot on top of the carrier; false when the carrier carries nobody in a carry
+     * emote. Only his camera and name tag use this spot: his body is drawn by {@link #place}.
      */
     public static boolean placeRider(Entity carrier) {
-        double y = mountedYOffset(carrier);
-        if (Double.isNaN(y)) return false;
+        double[] eyes = riderEyes(carrier);
+        if (eyes == null) return false;
         Entity rider = carrier.riddenByEntity;
-        float body = carrier instanceof EntityLivingBase ? ((EntityLivingBase) carrier).renderYawOffset
-            : carrier.rotationYaw;
-        double[] at = Placement.ahead(carrier.posX, carrier.posZ, body, RIDER_AHEAD);
-        rider.setPosition(at[0], carrier.posY + y + rider.getYOffset(), at[1]);
+        rider.setPosition(
+            carrier.posX + eyes[0],
+            carrier.posY + offsetFor(carrier, eyes[1]) + rider.getYOffset(),
+            carrier.posZ + eyes[2]);
         return true;
     }
 

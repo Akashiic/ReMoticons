@@ -198,6 +198,26 @@ public final class Draw {
         chamfered(x0 + border, y0 + border, x1 - border, y1 - border, Math.max(0, c - border / 2), fillTop, fillBottom);
     }
 
+    /**
+     * A soft halo or shadow around a rounded card: rings that grow outwards, each fainter, with cut corners, so the
+     * edge
+     * fades instead of ending in a hard square (the HD cards have round corners).
+     */
+    public static void soft(double x0, double y0, double x1, double y1, double corner, double spread, int argb) {
+        int steps = 5;
+        for (int i = steps; i >= 1; i--) {
+            double e = spread * i / steps;
+            chamfered(
+                x0 - e,
+                y0 - e,
+                x1 + e,
+                y1 + e,
+                corner + e * 0.6,
+                fade(argb, 1.0 / steps),
+                fade(argb, 1.0 / steps));
+        }
+    }
+
     private static void chamfered(double x0, double y0, double x1, double y1, double c, int top, int bottom) {
         if (x1 <= x0 || y1 <= y0) return;
         beginFlat();

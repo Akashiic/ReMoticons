@@ -361,7 +361,7 @@ public class GuiEmoteEditor extends GuiScreen {
                 GL11.glRotated(lean, 0, 0, 1);
                 double lift = 1.08;
                 GL11.glScaled(lift, lift, 1);
-                Draw.rect(-g / 2.0 + 3, -g / 2.0 + 5, g / 2.0 + 3, g / 2.0 + 5, 0x40000000);
+                Draw.soft(-g / 2.0 + 2, -g / 2.0 + 5, g / 2.0 - 2, g / 2.0 + 4, 5, 4, 0x50000000);
                 drawTile(e, -g / 2, -g / 2, g, 1, 1, false, now);
                 GL11.glPopMatrix();
             }
@@ -665,8 +665,14 @@ public class GuiEmoteEditor extends GuiScreen {
             GL11.glTranslated(tx + tile / 2.0, ty + tile / 2.0 - 10 * (1 - Ease.outCubic(k)) - 2 * lit, 0);
             double sc = Ease.lerp(0.6, 1, drop) * (1 + 0.06 * lit);
             GL11.glScaled(sc, sc, 1);
-            if (lit > 0.02)
-                Draw.rect(-tile / 2.0 + 2, -tile / 2.0 + 4, tile / 2.0 + 2, tile / 2.0 + 4, Draw.fade(0x40000000, lit));
+            if (lit > 0.02) Draw.soft(
+                -tile / 2.0 + 2,
+                -tile / 2.0 + 4,
+                tile / 2.0 - 2,
+                tile / 2.0 + 3,
+                5,
+                3,
+                Draw.fade(0x48000000, lit));
             drawTile(
                 e,
                 -tile / 2,
@@ -756,7 +762,7 @@ public class GuiEmoteEditor extends GuiScreen {
         if (selected > 0) {
             double pulse = 0.5 + 0.5 * Math.sin(time * 5);
             Draw.additive(true);
-            Draw.box(x - 3, y - 3, x + size + 3, y + size + 3, 3, Draw.fade(0xFFFFE08A, 0.25 + 0.25 * pulse), 0, 0);
+            Draw.soft(x + 1, y + 1, x + size - 1, y + size - 1, 5, 4, Draw.fade(0xFFFFE08A, 0.35 + 0.3 * pulse));
             Draw.additive(false);
             // Two sparkles circling the chosen card.
             for (int k = 0; k < 2; k++) {

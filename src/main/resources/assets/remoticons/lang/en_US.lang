@@ -66,4 +66,4 @@ remoticons.notice.grab_busy=That player can't be picked up right now
 remoticons.notice.grab_too_far=Come closer to pick them up
 remoticons.notice.grab_full=You're already carrying someone
 remoticons.notice.grab_no_room=There's no room here
-remoticons.notice.grabbed=%s picked you up (sneak to get down)
+remoticons.notice.grabbed=%s picked you up (Shift+Z to get down)

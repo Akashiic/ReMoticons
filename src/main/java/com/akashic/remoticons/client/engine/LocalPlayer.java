@@ -10,7 +10,9 @@ import net.minecraftforge.client.event.MouseEvent;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
+import com.akashic.remoticons.client.KeyHandler;
 import com.akashic.remoticons.engine.EmoteDef;
+import com.akashic.remoticons.engine.LeaveKeys;
 
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -20,9 +22,11 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 /**
  * The local player's own emote. A solo emote ends as soon as he walks, jumps or sneaks (he asks the server, and lets
  * go of the pose at once). In an interaction, or waiting for one, he is held: the movement keys do nothing, and
- * Sneak leaves (it ends the interaction for all). In a carry under way nobody is held: the carrier walks with the
- * other in his arms, the one carried rides; Sneak ends it for either. While he waits in a carry emote, a click on
- * another player asks the server to pick that player up ({@link #onClick}; the server decides who may).
+ * Shift+Z (Sneak with the wheel's key) leaves (it ends the interaction for all). In a carry under way nobody is held:
+ * the carrier walks with the other in his arms, the one carried rides; Shift+Z ends it for either
+ * ({@link LeaveKeys}). Shift alone does not: the one carried has his Sneak binding held up, since a rider who sneaks is
+ * dismounted by vanilla on the server. While he waits in a carry emote, a click on another player asks the server to
+ * pick that player up ({@link #onClick}; the server decides who may).
  *
  * <p>
  * Held the way Kunftig holds a player at a ship's helm ({@code MoveKeys}), because the modpack's mods replace
@@ -34,6 +38,8 @@ public final class LocalPlayer {
     public static final LocalPlayer INSTANCE = new LocalPlayer();
 
     private boolean holding;
+    /** Whether the Sneak binding is held up (the local player is carried). */
+    private boolean riding;
     /** The keys that were already down when the emote began: they do not stop it until let go once. */
     private boolean armed;
     private int lastEntityEmote = Integer.MIN_VALUE;
@@ -45,7 +51,7 @@ public final class LocalPlayer {
         return new KeyBinding[] { s.keyBindForward, s.keyBindBack, s.keyBindLeft, s.keyBindRight, s.keyBindJump };
     }
 
-    static boolean down(KeyBinding b) {
+    public static boolean down(KeyBinding b) {
         int code = b == null ? 0 : b.getKeyCode();
         if (code < 0) {
             int button = code + 100;
@@ -77,6 +83,16 @@ public final class LocalPlayer {
             for (KeyBinding b : moving(s)) KeyBinding.setKeyBindState(b.getKeyCode(), down(b));
         }
         holding = hold;
+        // Carried, Sneak is kept from the game: vanilla dismounts a rider who sneaks (EntityPlayer.updateRidden on the
+        // server, told by the rider's input packet), and getting down is Shift+Z now. Unpressed at the binding, which
+        // every movementInput reads (the Aether's own too).
+        boolean ride = p != null && p.carried(def);
+        if (ride) {
+            KeyBinding.setKeyBindState(s.keyBindSneak.getKeyCode(), false);
+        } else if (riding && mc.currentScreen == null) {
+            KeyBinding.setKeyBindState(s.keyBindSneak.getKeyCode(), down(s.keyBindSneak));
+        }
+        riding = ride;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -102,11 +118,12 @@ public final class LocalPlayer {
         boolean walk = false;
         for (KeyBinding b : moving(s)) walk |= down(b);
         boolean free = !p.held(def) && !p.walks(def);
+        boolean ends = LeaveKeys.ends(free, sneak, KeyHandler.isWheelKeyDown(), walk);
         if (!armed) {
-            armed = !sneak && (!free || !walk);
+            armed = !ends;
             return;
         }
-        if (sneak || (free && walk)) ClientEngine.INSTANCE.stopMine();
+        if (ends) ClientEngine.INSTANCE.stopMine();
     }
 
     /**
@@ -134,11 +151,11 @@ public final class LocalPlayer {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onKey(InputEvent.KeyInputEvent event) {
-        if (holding) update();
+        if (holding || riding) update();
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onMouse(InputEvent.MouseInputEvent event) {
-        if (holding) update();
+        if (holding || riding) update();
     }
 }

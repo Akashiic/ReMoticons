@@ -24,8 +24,10 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
- * The button of interaction emotes. Over a player who waits in one, a small button floats; aim at him (within
- * {@link #REACH} blocks) and it grows, with the key and "Segurar"; hold the key ({@link #JOIN}, G by default) for
+ * The button of interaction emotes. Over a player who waits in one, a small key floats; aim at him (within
+ * {@link #REACH} blocks) and it grows, with the key and "Segure para entrar", drawn in the middle of his body (like
+ * Roblox's
+ * proximity prompts); hold the key ({@link #JOIN}, F by default) for
  * {@link #HOLD_TICKS} and the ring fills and the server is asked to let you in. The server checks it all again.
  * Client thread.
  */
@@ -35,9 +37,11 @@ public final class JoinPrompt {
 
     public static final KeyBinding JOIN = new KeyBinding(
         "remoticons.key.join",
-        Keyboard.KEY_G,
+        Keyboard.KEY_F,
         "remoticons.key.category");
     public static final double REACH = 4.5;
+    /** Where the prompt floats: the middle of the body, this far over the feet. */
+    static final double BODY = 1.0;
     /** Aimed at: within this angle of the line to his chest. */
     static final double AIM_DEGREES = 14;
     public static final int HOLD_TICKS = 20;
@@ -138,48 +142,76 @@ public final class JoinPrompt {
     }
 
     private void draw(Minecraft mc, EntityPlayer p, float pt, float focus, float fill) {
+        // in the middle of his body, like Roblox's proximity prompts, not over his head
         double x = p.lastTickPosX + (p.posX - p.lastTickPosX) * pt - RenderManager.renderPosX;
-        double y = p.lastTickPosY + (p.posY - p.lastTickPosY) * pt - RenderManager.renderPosY - p.yOffset + 3.35; // the
-                                                                                                                  // label
-                                                                                                                  // clears
-                                                                                                                  // the
-                                                                                                                  // name
-                                                                                                                  // tag
+        double y = p.lastTickPosY + (p.posY - p.lastTickPosY) * pt - RenderManager.renderPosY - p.yOffset + BODY;
         double z = p.lastTickPosZ + (p.posZ - p.lastTickPosZ) * pt - RenderManager.renderPosZ;
         RenderManager rm = RenderManager.instance;
         GL11.glPushMatrix();
         GL11.glTranslated(x, y, z);
         GL11.glRotatef(-rm.playerViewY, 0, 1, 0);
         GL11.glRotatef(rm.playerViewX, 1, 0, 0);
-        float s = 0.025f;
+        // the same size on screen near or far (a prompt, not a sign): grows with the distance
+        double d = Math.sqrt(x * x + y * y + z * z);
+        float s = (float) (0.0042 * Math.max(1.6, d));
         GL11.glScalef(-s, -s, s);
         GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glDisable(GL11.GL_CULL_FACE);
+        // drawn over his body: the prompt is never hidden by the player it belongs to
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
         GL11.glDepthMask(false);
         GL11.glEnable(GL11.GL_BLEND);
         FontRenderer font = mc.fontRenderer;
-        double r = 7 + 7 * focus;
-        // the plate: navy disc, gold rim, the ring filling as the key is held
-        Draw.disc(0, 0, r, Draw.fade(Ui.NAVY_LIGHT, 0.85), Draw.fade(Ui.NAVY, 0.9));
-        Draw.ring(0, 0, r, r + 1.5, Ui.GOLD_DARK);
-        if (fill > 0) Draw.sector(0, 0, r + 0.2, r + 2.6, 0, 360 * fill, Ui.GOLD);
+        float keep = Draw.alpha;
+
+        Playing pl = ClientEngine.INSTANCE.playing(p.getEntityId());
+        Emote e = pl == null ? null : EmoteRegistry.get(pl.emote);
+        String action = I18n.format("remoticons.join.hold");
+        String object = e == null ? "" : Emotes.name(e);
+        double r = 8;
+        double textW = Math.max(
+            Draw.width(font, com.akashic.remoticons.client.gui.HdFont.Face.DISPLAY, action) * 1.15,
+            Draw.width(font, object) * 0.85);
+        double cardW = 2 * r + 7 + textW + 9, cardH = 2 * r + 6;
+        // the card opens to the right of the key as he is aimed at; the key stays where it is, centred when alone
+        double open = focus;
+        double keyX = open * (-cardW / 2 + 3 + r);
+
+        if (open > 0.02) {
+            Draw.alpha = keep * (float) open;
+            double x0 = keyX - r - 3, y0 = -cardH / 2;
+            double x1 = x0 + 2 * r + 6 + (textW + 10) * open;
+            Draw.soft(x0, y0, x1, y0 + cardH, 3, 3, 0x66000000);
+            Draw.box(x0, y0, x1, y0 + cardH, 1, Draw.fade(Ui.GOLD_DARK, 0.9), 0xE6141B3A, 0xE60C1028);
+            double tx = keyX + r + 6;
+            if (!object.isEmpty()) {
+                GL11.glPushMatrix();
+                GL11.glTranslated(tx, -8.2, 0);
+                GL11.glScaled(0.85, 0.85, 1);
+                Draw.text(font, object, 0, 0, Ui.GOLD, false);
+                GL11.glPopMatrix();
+            }
+            GL11.glPushMatrix();
+            GL11.glTranslated(tx, object.isEmpty() ? -4.5 : 0.2, 0);
+            GL11.glScaled(1.15, 1.15, 1);
+            Draw.heading(font, action, 0, 0, Ui.TEXT_LIGHT, false);
+            GL11.glPopMatrix();
+        }
+
+        // the key: a round cap with its letter, the ring around it filling while it is held
+        Draw.alpha = keep * (0.75f + 0.25f * focus);
+        Draw.disc(keyX, 0, r, 0xFFF4ECDA, 0xFFD9C9A3);
+        Draw.ring(keyX, 0, r, r + 1.2, Ui.GOLD_DARK);
+        Draw.ring(keyX, 0, r + 1.6, r + 3, Draw.fade(0xFF0C1028, 0.6));
+        if (fill > 0) Draw.sector(keyX, 0, r + 1.6, r + 3, 0, 360 * fill, Ui.GOLD);
         String key = GameSettings.getKeyDisplayString(JOIN.getKeyCode());
         if (key.length() > 3) key = key.substring(0, 3);
-        float ts = 0.6f + 0.6f * focus;
-        GL11.glPushMatrix();
-        GL11.glScalef(ts, ts, 1);
-        Draw.centeredText(font, key, 0, -3.5, 40, Ui.TEXT_LIGHT, false);
-        GL11.glPopMatrix();
-        if (focus > 0.05f) {
-            Playing pl = ClientEngine.INSTANCE.playing(p.getEntityId());
-            Emote e = pl == null ? null : EmoteRegistry.get(pl.emote);
-            String label = I18n.format("remoticons.join.hold");
-            float alpha = Draw.alpha;
-            Draw.alpha = focus;
-            Draw.centeredText(font, label, 0, r + 5, 200, Ui.TEXT_LIGHT, true);
-            if (e != null) Draw.centeredText(font, Emotes.name(e), 0, -r - 12, 200, Ui.GOLD, true);
-            Draw.alpha = alpha;
-        }
+        Draw.centeredHeading(font, 1.25, key, keyX, -4.55, 2 * r, Ui.NAVY, false);
+        Draw.alpha = keep;
+
         GL11.glDepthMask(true);
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
+        GL11.glEnable(GL11.GL_CULL_FACE);
         GL11.glEnable(GL11.GL_LIGHTING);
         GL11.glColor4f(1, 1, 1, 1);
         GL11.glPopMatrix();

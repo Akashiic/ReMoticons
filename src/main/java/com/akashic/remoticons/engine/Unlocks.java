@@ -41,6 +41,8 @@ public final class Unlocks {
         String name;
         boolean all;
         final TreeSet<String> ids = new TreeSet<>();
+        /** Words of the line the server could not read: written back as they were, for the admin to fix. */
+        final List<String> unread = new ArrayList<>();
 
         Entry(String name) {
             this.name = name == null ? "" : name;
@@ -59,11 +61,13 @@ public final class Unlocks {
         }
 
         boolean empty() {
-            return !all && ids.isEmpty();
+            return !all && ids.isEmpty() && unread.isEmpty();
         }
     }
 
     private final Map<UUID, Entry> players = new LinkedHashMap<>();
+    /** Lines of the file the server could not read (no UUID): written back as they were, never dropped. */
+    private final List<String> unreadLines = new ArrayList<>();
 
     /** Whether the player holds this emote (not counting operators). */
     public boolean has(UUID player, String emote) {
@@ -115,6 +119,7 @@ public final class Unlocks {
                 n += e.ids.size() + (e.all ? 1 : 0);
                 e.all = false;
                 e.ids.clear();
+                e.unread.clear();
             } else if (e.ids.remove(id)) n++;
         }
         if (e.empty()) players.remove(player);
@@ -146,7 +151,7 @@ public final class Unlocks {
         int n = 0;
         while ((line = r.readLine()) != null) {
             n++;
-            String s = line.trim();
+            String s = (n == 1 && line.startsWith("\uFEFF") ? line.substring(1) : line).trim();
             if (s.isEmpty() || s.startsWith("#")) continue;
             int colon = s.indexOf(':');
             String head = colon < 0 ? s
@@ -161,18 +166,26 @@ public final class Unlocks {
             UUID id;
             try {
                 id = UUID.fromString(uuid);
+                // fromString takes short groups ("…-fca90e38aaf"), which would give the emotes to someone else
+                if (!id.toString()
+                    .equalsIgnoreCase(uuid)) throw new IllegalArgumentException(uuid);
             } catch (IllegalArgumentException e) {
-                warnings.add("line " + n + ": not a UUID: " + uuid);
+                warnings.add("line " + n + ": not a UUID: " + uuid + " (kept as it is)");
+                u.unreadLines.add(s);
                 continue;
             }
-            List<String> emotes = new ArrayList<>();
+            List<String> emotes = new ArrayList<>(), unread = new ArrayList<>();
             for (String part : tail.split(",")) {
                 String e = part.trim();
                 if (e.isEmpty()) continue;
                 if (ALL.equals(e) || valid(e)) emotes.add(e);
-                else warnings.add("line " + n + ": not an emote id: " + e);
+                else {
+                    warnings.add("line " + n + ": not an emote id: " + e + " (kept as it is)");
+                    unread.add(e);
+                }
             }
             u.give(id, name, emotes);
+            if (!unread.isEmpty()) u.players.computeIfAbsent(id, k -> new Entry(name)).unread.addAll(unread);
         }
         return u;
     }
@@ -186,11 +199,13 @@ public final class Unlocks {
             List<String> list = new ArrayList<>();
             if (e.all) list.add(ALL);
             list.addAll(e.ids);
+            list.addAll(e.unread);
             out.write(
                 p.getKey() + (e.name.isEmpty() ? "" : " " + e.name.replace(':', '_'))
                     + ": "
                     + String.join(", ", list)
                     + "\n");
         }
+        for (String line : unreadLines) out.write(line + "\n");
     }
 }

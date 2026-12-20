@@ -178,9 +178,11 @@ ficam na aba **Meus Emotes**, a primeira, e só eles vão para a roda.
 | `/remoticons ver <jogador>` | o que ele tem |
 | `/remoticons list`, `/remoticons reload` | como antes |
 
-Em inglês também: `give`, `unlockall`, `take`, `show`; e `/emotes` no lugar de `/remoticons`. O jogador precisa ter
-entrado no servidor ao menos uma vez (o servidor acha o UUID pelo nome). Uma loja, um plugin de caixas ou um site
-desbloqueia um emote rodando `remoticons dar <jogador> <emote>` pelo console.
+Em inglês também: `give`, `unlockall`, `take`, `show`; e `/emotes` no lugar de `/remoticons`. O jogador pode ser
+dado pelo nome, se estiver online ou já tiver entrado neste servidor (o servidor acha o UUID no cache de nomes do
+Forge, sem perguntar à Mojang), ou pelo UUID, que funciona sempre, até antes de ele entrar. Uma loja, um plugin de
+caixas ou um site desbloqueia um emote rodando `remoticons dar <jogador ou UUID> <emote>` pelo console; prefira o
+UUID (`%player_uuid%` ou o equivalente do plugin).
 
 ### O arquivo (`remoticons/desbloqueios.txt`)
 
@@ -190,6 +192,10 @@ Um jogador por linha, legível e editável à mão (o servidor relê quando o ar
 069a79f4-44e9-4726-a5be-fca90e38aaf5 Notch: *
 61699b2e-d327-4a01-9f1e-0ea8c3f06bc6 jeb_: wave, sit, dance
 ```
+
+Uma linha que o servidor não entende (UUID errado, emote com espaço) é avisada no log e **mantida como está** quando
+o servidor grava o arquivo de novo; se o arquivo não puder ser lido, o servidor guarda o que leu antes e não grava
+nada por cima dele até que volte a ser lido. Um BOM (Bloco de Notas do Windows) no começo é aceito.
 
 Vários servidores atrás do mesmo proxy podem apontar `unlocks.file` para o mesmo arquivo (se estiverem na mesma
 máquina): cada um relê o arquivo quando o outro o muda. Dois comandos no mesmo instante em servidores diferentes

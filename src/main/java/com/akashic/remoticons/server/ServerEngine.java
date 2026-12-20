@@ -370,25 +370,29 @@ public final class ServerEngine {
             .func_152596_g(p.getGameProfile());
     }
 
-    private boolean hasAll(EntityPlayerMP p) {
+    private boolean hasAll(EntityPlayerMP p, Unlocks u) {
         return !ServerConfig.locked || isOp(p)
-            || unlocks.get()
-                .hasAll(p.getUniqueID())
+            || u.hasAll(p.getUniqueID())
             || BukkitPerms.has(p.getUniqueID(), "remoticons.todos");
+    }
+
+    private static boolean holds(EntityPlayerMP p, Unlocks u, String emote) {
+        return u.has(p.getUniqueID(), emote) || BukkitPerms.has(p.getUniqueID(), "remoticons.emote." + emote);
     }
 
     /** Whether the player may start this emote. */
     boolean mayUse(EntityPlayerMP p, String emote) {
-        return hasAll(p) || unlocks.get()
-            .has(p.getUniqueID(), emote) || BukkitPerms.has(p.getUniqueID(), "remoticons.emote." + emote);
+        Unlocks u = unlocks.get();
+        return hasAll(p, u) || holds(p, u, emote);
     }
 
-    /** What the player may use, of this catalog. */
+    /** What the player may use, of this catalog (the file and "all" looked at once, not once an emote). */
     private Wire.Owned ownedBy(EntityPlayerMP p) {
-        if (hasAll(p)) return new Wire.Owned(true, new ArrayList<>());
+        Unlocks u = unlocks.get();
+        if (hasAll(p, u)) return new Wire.Owned(true, new ArrayList<>());
         List<String> ids = new ArrayList<>();
         for (String id : library.emotes()
-            .keySet()) if (mayUse(p, id)) ids.add(id);
+            .keySet()) if (holds(p, u, id)) ids.add(id);
         return new Wire.Owned(false, ids);
     }
 
@@ -413,24 +417,71 @@ public final class ServerEngine {
 
     /** The unlocks, for the commands: change them, then {@link #saveUnlocks()} and {@link #refresh}. */
     public Unlocks unlocks() {
-        return unlocks.get();
+        return unlocks.fresh();
     }
 
-    public void saveUnlocks() {
-        unlocks.save();
+    /** Whether the unlocks file can be written now (false while it cannot be read: writing would erase it). */
+    public boolean unlocksWritable() {
+        return unlocks.writable();
+    }
+
+    /** Writes the unlocks; false when that failed (see the server log). */
+    public boolean saveUnlocks() {
+        return unlocks.save();
     }
 
     public File unlocksFile() {
         return unlocks.file();
     }
 
-    /** The online player with this name, or the profile the server remembers for it (null when it knows none). */
-    public GameProfile profile(String name) {
+    /**
+     * The player a command names: online by name, a UUID as it is, or a name some player had on this server (Forge's
+     * username cache, then the unlocks file). Never asks Mojang: Minecraft's own profile lookup does, on the server
+     * thread, and on an offline-mode backend (behind Velocity) it falls back to an offline UUID when Mojang does not
+     * answer, which would give the emote to nobody. Null when unknown, or when two players had that name.
+     */
+    public GameProfile profile(String arg) {
         EntityPlayerMP online = server.getConfigurationManager()
-            .func_152612_a(name);
+            .func_152612_a(arg);
         if (online != null) return online.getGameProfile();
-        return server.func_152358_ax()
-            .func_152655_a(name);
+        if (arg.length() == 36) {
+            try {
+                UUID id = UUID.fromString(arg);
+                if (id.toString()
+                    .equalsIgnoreCase(arg)) return new GameProfile(id, knownName(id));
+            } catch (IllegalArgumentException notAUuid) {
+                // a name, then
+            }
+        }
+        UUID found = null;
+        for (Map.Entry<UUID, String> e : net.minecraftforge.common.UsernameCache.getMap()
+            .entrySet()) {
+            if (!arg.equalsIgnoreCase(e.getValue())) continue;
+            if (found != null && !found.equals(e.getKey())) return null; // two players had that name
+            found = e.getKey();
+        }
+        if (found == null) for (Map.Entry<UUID, Unlocks.Entry> e : unlocks.get()
+            .players()
+            .entrySet()) {
+                if (!arg.equalsIgnoreCase(
+                    e.getValue()
+                        .name()))
+                    continue;
+                if (found != null && !found.equals(e.getKey())) return null;
+                found = e.getKey();
+            }
+        return found == null ? null : new GameProfile(found, knownName(found));
+    }
+
+    private String knownName(UUID id) {
+        String name = net.minecraftforge.common.UsernameCache.getLastKnownUsername(id);
+        if (name == null) {
+            Unlocks.Entry e = unlocks.get()
+                .players()
+                .get(id);
+            name = e == null ? "" : e.name();
+        }
+        return name == null || name.isEmpty() ? id.toString() : name;
     }
 
     /** Whether this player is an operator, for the command that shows what someone has. */

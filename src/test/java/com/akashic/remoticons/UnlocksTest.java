@@ -104,4 +104,44 @@ class UnlocksTest {
         Wire.Owned all = (Wire.Owned) Wire.decodeFromServer(Wire.encode(new Wire.Owned(true, new ArrayList<>())));
         assertTrue(all.all);
     }
+
+    // -- audit 2026-12-20: hand edits must not be lost when a command saves the file -----------------------------
+
+    @Test
+    void aLineTheServerCannotReadIsKeptWhenTheFileIsWrittenAgain() throws IOException {
+        List<String> warnings = new ArrayList<>();
+        String typo = "069a79f4-44e9-4726-a5be-fca90e38aaf Ana: wave, sit";
+        Unlocks u = Unlocks.read(new StringReader(typo + "\n" + BIA + " Bia: dance\n"), warnings);
+        assertEquals(1, warnings.size());
+        u.give(BIA, "Bia", Collections.singletonList("sit"));
+        StringWriter out = new StringWriter();
+        u.write(out);
+        assertTrue(
+            out.toString()
+                .contains(typo),
+            out.toString());
+        assertTrue(u.has(BIA, "sit"));
+    }
+
+    @Test
+    void anEmoteIdTheServerCannotReadKeepsItsLine() throws IOException {
+        List<String> warnings = new ArrayList<>();
+        String line = ANA + " Ana: wave, bad id";
+        Unlocks u = Unlocks.read(new StringReader(line + "\n"), warnings);
+        assertTrue(u.has(ANA, "wave"));
+        StringWriter out = new StringWriter();
+        u.write(out);
+        assertTrue(
+            out.toString()
+                .contains("bad id"),
+            out.toString());
+    }
+
+    @Test
+    void aByteOrderMarkFromNotepadIsIgnored() throws IOException {
+        List<String> warnings = new ArrayList<>();
+        Unlocks u = Unlocks.read(new StringReader("\uFEFF" + ANA + " Ana: wave\n"), warnings);
+        assertTrue(warnings.isEmpty(), warnings.toString());
+        assertTrue(u.has(ANA, "wave"));
+    }
 }

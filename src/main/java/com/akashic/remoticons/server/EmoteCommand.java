@@ -24,7 +24,8 @@ import com.mojang.authlib.GameProfile;
  * <li>{@code ver <jogador>}: what he has.</li>
  * </ul>
  * English names work too ({@code give}, {@code unlockall}, {@code take}, {@code show}). A store or another plugin
- * unlocks an emote by running {@code remoticons dar <player> <emote>} from the console.
+ * unlocks an emote by running {@code remoticons dar <player> <emote>} from the console; the player may be named by
+ * UUID too (always found, also before he ever joined).
  */
 public final class EmoteCommand extends CommandBase {
 
@@ -94,7 +95,17 @@ public final class EmoteCommand extends CommandBase {
         }
         GameProfile who = engine.profile(args[1]);
         if (who == null || who.getId() == null) {
-            say(sender, "§cJogador desconhecido: " + args[1] + " §7(ele precisa ter entrado no servidor uma vez)");
+            say(
+                sender,
+                "§cJogador desconhecido: " + args[1]
+                    + " §7(ele precisa ter entrado neste servidor uma vez; ou use o UUID dele, que nunca falha)");
+            return;
+        }
+        if (!engine.unlocksWritable()) {
+            say(
+                sender,
+                "§cO arquivo " + engine.unlocksFile()
+                    .getPath() + " não pôde ser lido; nada foi mudado (veja o log).");
             return;
         }
         List<String> emotes = new ArrayList<>();
@@ -113,8 +124,16 @@ public final class EmoteCommand extends CommandBase {
             if (emotes.isEmpty()) return;
         }
         Unlocks u = engine.unlocks();
-        int n = give ? u.give(who.getId(), who.getName(), emotes) : u.take(who.getId(), emotes);
-        engine.saveUnlocks();
+        // a player named by UUID who never joined has no name yet: the file gets it when he is given something later
+        String name = who.getName()
+            .equals(
+                who.getId()
+                    .toString()) ? "" : who.getName();
+        int n = give ? u.give(who.getId(), name, emotes) : u.take(who.getId(), emotes);
+        if (!engine.saveUnlocks()) say(
+            sender,
+            "§cNão consegui gravar " + engine.unlocksFile()
+                .getPath() + " (veja o log).");
         engine.refresh(who.getId());
         boolean all = emotes.contains(Unlocks.ALL);
         if (give) say(
@@ -136,7 +155,7 @@ public final class EmoteCommand extends CommandBase {
         }
         GameProfile who = engine.profile(args[1]);
         if (who == null || who.getId() == null) {
-            say(sender, "§cJogador desconhecido: " + args[1]);
+            say(sender, "§cJogador desconhecido: " + args[1] + " §7(use o nome com que ele entrou, ou o UUID)");
             return;
         }
         Unlocks u = engine.unlocks();

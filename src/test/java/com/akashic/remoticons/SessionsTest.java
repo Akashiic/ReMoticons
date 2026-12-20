@@ -258,6 +258,157 @@ class SessionsTest {
         assertTrue(notices.contains("1:left"));
     }
 
+    /** Effects that can bring the one carried to the carrier, as a teleport does. */
+    final List<String> brought = new ArrayList<>();
+    boolean bringWorks = true;
+    final Sessions.Effects follow = new Sessions.Effects() {
+
+        @Override
+        public void place(Sessions.Actor actor, double x, double y, double z, float yaw) {
+            fx.place(actor, x, y, z, yaw);
+        }
+
+        @Override
+        public void notice(int entity, String key, String arg) {
+            fx.notice(entity, key, arg);
+        }
+
+        @Override
+        public void mount(Sessions.Actor rider, Sessions.Actor carrier) {
+            fx.mount(rider, carrier);
+        }
+
+        @Override
+        public void dismount(int rider, int carrier) {
+            fx.dismount(rider, carrier);
+        }
+
+        @Override
+        public boolean bring(Sessions.Actor rider, Sessions.Actor carrier) {
+            brought.add(rider.entity() + ">" + carrier.entity());
+            if (!bringWorks) return false;
+            Body r = (Body) rider, c = (Body) carrier;
+            r.dim = c.dim;
+            r.x = c.x;
+            r.y = c.y;
+            r.z = c.z;
+            return true;
+        }
+    };
+
+    /** a carries b (b rides him), from tick 10. */
+    private Sessions.Session carrying() {
+        EmoteDef colo = carry.withCarry(true);
+        s.use(a, colo, 0, follow);
+        s.join(b, 1, world, 10, follow);
+        assertEquals(1, b.vehicle);
+        assertTrue(s.carried(2));
+        assertFalse(s.carried(1));
+        assertTrue(s.carrying(1));
+        return s.of(1);
+    }
+
+    @Test
+    void theCarrierTeleportingTakesTheOneCarriedAlong() {
+        Sessions.Session w = carrying();
+        // a teleports to another world: the server ejects b, who stays behind
+        s.carrierMoved(1, 20);
+        b.vehicle = -1;
+        a.dim = 7;
+        a.x = 500;
+        s.tick(21, world, follow);
+        assertEquals(Arrays.asList("2>1"), brought);
+        assertSame(w, s.of(2), "the carry goes on");
+        assertEquals(7, b.dim);
+        // the next tick he is in the carrier's arms again
+        s.tick(22, world, follow);
+        assertEquals(1, b.vehicle);
+        assertSame(w, s.of(1));
+        assertFalse(notices.contains("1:left") || notices.contains("2:left"), "nobody is told the carry ended");
+    }
+
+    @Test
+    void aShortTeleportOfTheCarrierStillRemounts() {
+        Sessions.Session w = carrying();
+        // a jumps 2 blocks (a /tp close by): b, ejected, is still close, but it was a teleport
+        s.carrierMoved(1, 20);
+        b.vehicle = -1;
+        b.x = a.x + 2;
+        s.tick(21, world, follow);
+        assertEquals(1, b.vehicle);
+        assertSame(w, s.of(2));
+        assertTrue(brought.isEmpty());
+    }
+
+    @Test
+    void theOneCarriedMovedAwayIsBroughtBack() {
+        Sessions.Session w = carrying();
+        // a mod teleported b away without asking anyone (no event to cancel): he is brought back
+        b.vehicle = -1;
+        b.x += 300;
+        s.tick(30, world, follow);
+        assertEquals(Arrays.asList("2>1"), brought);
+        s.tick(31, world, follow);
+        assertEquals(1, b.vehicle);
+        assertSame(w, s.of(2));
+    }
+
+    @Test
+    void aRefusedBringEndsTheCarry() {
+        carrying();
+        bringWorks = false; // another plugin said no (a protected region)
+        b.vehicle = -1;
+        a.dim = 3;
+        s.tick(30, world, follow);
+        assertNull(s.of(1));
+        assertNull(s.of(2));
+        assertTrue(notices.contains("1:left"));
+    }
+
+    @Test
+    void aBringThatNeverLandsGivesUp() {
+        carrying();
+        bringWorks = false;
+        Sessions.Effects lost = new Sessions.Effects() {
+
+            @Override
+            public void place(Sessions.Actor actor, double x, double y, double z, float yaw) {}
+
+            @Override
+            public void notice(int entity, String key, String arg) {
+                fx.notice(entity, key, arg);
+            }
+
+            @Override
+            public void mount(Sessions.Actor rider, Sessions.Actor carrier) {}
+
+            @Override
+            public void dismount(int rider, int carrier) {}
+
+            @Override
+            public boolean bring(Sessions.Actor rider, Sessions.Actor carrier) {
+                brought.add("try");
+                return true; // says yes, but he never arrives
+            }
+        };
+        b.vehicle = -1;
+        a.x += 100;
+        for (int t = 30; t < 40; t++) s.tick(t, world, lost);
+        assertEquals(3, brought.size());
+        assertNull(s.of(2));
+    }
+
+    @Test
+    void gettingDownCloseByStillEnds() {
+        carrying();
+        // a modified client sneaks: he gets down next to the carrier, no teleport: it ends as before
+        b.vehicle = -1;
+        b.x = a.x + 0.5;
+        s.tick(200, world, follow);
+        assertNull(s.of(2));
+        assertTrue(brought.isEmpty());
+    }
+
     @Test
     void theCarrierStoppingPutsTheOtherDown() {
         EmoteDef colo = carry.withCarry(true);

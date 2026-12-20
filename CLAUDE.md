@@ -24,7 +24,7 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   Shift+Z (Sneak with the wheel's key, `engine/LeaveKeys`) ends it for either and puts the rider down in front of him; Shift alone does nothing (the rider's Sneak binding is held up, since vanilla dismounts a rider who sneaks), and Z with Shift down does not open the wheel. With futura3d API 9 both play `carryon:player`/`carryon:princess`
   (`FuturaBridge.setCarryOn`) and the keyframes are skipped; vanilla plays the file's keyframes. The rider's height and
   place come from `mixin/.../EntityMountedOffsetMixin` (eyes 1.35 over the carrier's feet, 0.4 ahead; client world
-  only, the integrated server keeps vanilla). The catalog carries the flag.
+  only, the integrated server keeps vanilla). The catalog carries the flag. A carry follows its carrier's teleports and world changes (`Sessions.checkCarry`, `Effects.bring`); on Crucible `server/BukkitTeleports` (reflection, a `Proxy` stand-in plugin) cancels the carried player's own teleports and marks the carrier's; Velocity server switches are out of scope (Gabriel, 2026-12-20).
 * `mixin/` (UniMixins, client): `ModelBipedEmoteMixin` poses the vanilla biped through `body/BipedSolver`. Vanilla never
   resets the head's, body's and arms' rotation points and one model draws every player, so the mixin puts back the
   points it moved at the start of the next `setRotationAngles` (without that, a bent body turned again every frame).

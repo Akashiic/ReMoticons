@@ -95,7 +95,18 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
   interações). Quem é carregado **desce com Shift+Z**; quem carrega para o emote com Shift+Z. Shift sozinho não faz o carregado
   descer (o cliente segura o agachar dele, porque o vanilla desmonta quem agacha montado) e, em quem carrega, só agacha. Nos dois casos o carregado é
   posto no chão **à frente** de quem carregava, virado para ele (ou nos pés dele, se não houver espaço).
-* Acaba também se um dos dois morrer, sair, mudar de mundo, ou se o carregado deixar de estar montado.
+* Acaba também se um dos dois morrer ou sair do servidor.
+* **Teleportes** (2026-12-20): se quem carrega se teleporta (Essentials `/tpa`, `/home`, `/spawn`, `/warp`, `/tp`, um
+  mod, outro mundo ou dimensão), quem está no colo **vai junto**: o servidor o leva até quem carrega e o monta de novo
+  no tique seguinte. Quem está **no colo não consegue se teleportar**: o teleporte é cancelado e ele vê "Você está no
+  colo de alguém: Shift+Z para descer antes de se teleportar". Se um mod o tirar de lá mesmo assim, ele é trazido de
+  volta ao colo. Se outro plugin recusar levar o carregado (uma região protegida, por exemplo), ou se em 3 tentativas
+  ele não chegar, o colo acaba. Num servidor Crucible isso passa pelos eventos `PlayerTeleportEvent` e
+  `PlayerPortalEvent` do Bukkit (`server/BukkitTeleports`, por reflexão: o mod continua sem depender do Bukkit); sem
+  Bukkit, o mod leva o carregado sozinho e não tem como cancelar o teleporte dele, só trazê-lo de volta. Troca de
+  servidor pelo Velocity não entra: quem carrega sai do servidor e o colo acaba. Os ouvintes foram conferidos contra o
+  `SimplePluginManager` de verdade da API do Bukkit (cancelar, não cancelar o teleporte do próprio mod, voltar depois de
+  um `/reload`); **no jogo, a conferir**.
 * Só pode carregar quem está livre (vivo, sem montar nada, sem dormir); quem entra para o emote solo que fazia.
 * **Pegar com um clique** (protocolo 5): enquanto espera no emote de carregar, quem começou pode clicar (botão
   esquerdo ou direito) em outro jogador perto, e ele vai para o colo sem segurar F. O clique não bate nem usa o item da

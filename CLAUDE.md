@@ -12,7 +12,7 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   `<server folder>/remoticons/emotes_server/` (created, subfolders read), as Blockbench `.animation.json`; clients
   download them sealed with a key of that connection (`engine/Seal`: Diffie-Hellman group 14 + AES-128-GCM, JDK
   only) and keep them **in memory only** (`engine/Download`); nothing of an emote is written to the player's disk,
-  and the old `.minecraft/remoticons/cache/` is deleted at start. `Wire.PROTOCOL` is 5 (5 added `Wire.Grab`: the carrier, waiting, clicks a player to pick him up, `Sessions.grab`, `LocalPlayer.onClick`, config `grab` = permission/everyone/nobody, permission `remoticons.carregar.forcar`). `engine/` (pure): `AnimationFile` (Bedrock parser),
+  and the old `.minecraft/remoticons/cache/` is deleted at start. `Wire.PROTOCOL` is 6 (5 added `Wire.Grab`: the carrier, waiting, clicks a player to pick him up, `Sessions.grab`, `LocalPlayer.onClick`, config `grab` = permission/everyone/nobody, permission `remoticons.carregar.forcar`; 6 added `"forcar": true` in the `.emote.json`, `EmoteDef.forced`, the same click puts the player in the next free role of any interaction, notices `pull_*`). `engine/` (pure): `AnimationFile` (Bedrock parser),
   `Animation`, `Channel`, `EmoteDef` (id after the last dot, roles `@role`, `@wait`), `EmoteLibrary` (folder scan),
   `Wire` (the `remoticons` channel's messages), `Sessions` (who plays what, interactions: wait, join, place, end),
   `Placement`. `server/`: `ServerEngine`, `ServerConfig` (`config/remoticons-server.cfg`), `EmoteCommand`

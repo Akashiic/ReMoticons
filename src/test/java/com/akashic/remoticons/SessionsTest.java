@@ -477,6 +477,43 @@ class SessionsTest {
     }
 
     @Test
+    void theStarterOfAForcedEmotePullsSomeoneIntoItsNextRole() {
+        EmoteDef forced = carry.withForced(true);
+        assertTrue(forced.forced());
+        assertTrue(forced.grabbable());
+        assertFalse(forced.carry());
+        assertFalse(
+            wave.withForced(true)
+                .forced(),
+            "a solo emote cannot be forced");
+        // a plain interaction lets nobody be pulled in
+        s.use(a, carry, 0, fx);
+        assertFalse(s.grab(a, 2, world, 1, fx));
+        assertTrue(notices.contains("1:grab_not_waiting"));
+        s.stop(1, fx);
+        s.use(a, forced, 100, fx);
+        assertFalse(s.grab(a, 3, world, 101, fx));
+        assertTrue(notices.contains("1:pull_too_far"));
+        assertFalse(notices.contains("3:too_far"));
+        room = false;
+        assertFalse(s.grab(a, 2, world, 102, fx));
+        assertTrue(notices.contains("1:pull_no_room"));
+        room = true;
+        assertTrue(s.grab(a, 2, world, 103, fx));
+        Sessions.Session w = s.of(1);
+        assertSame(w, s.of(2));
+        assertFalse(w.waiting(), "every role taken: it starts");
+        assertTrue(mounts.isEmpty(), "nobody rides in a forced emote");
+        // the one pulled in is put at his role's place, as if he had joined
+        double[] spot = w.spot("carried");
+        assertEquals(spot[0], b.x, 1e-9);
+        assertEquals(spot[2], b.z, 1e-9);
+        // and leaves the usual way, which ends it for both
+        s.stop(2, fx);
+        assertNull(s.of(1));
+    }
+
+    @Test
     void nobodyIsPickedUpOutOfHisOwnInteractionOrARide() {
         EmoteDef colo = carry.withCarry(true);
         s.use(a, colo, 0, fx);

@@ -322,7 +322,10 @@ public final class ClientEngine {
             for (EmoteDef d : EmoteDef.fromFile(file, new ArrayList<>())) {
                 Wire.Entry e = catalog.get(d.id());
                 if (e != null && e.file.equals(hash)) {
-                    defs.put(d.id(), d.withCarry(e.carry));
+                    defs.put(
+                        d.id(),
+                        d.withCarry(e.carry)
+                            .withForced(e.forced));
                     n++;
                 }
             }

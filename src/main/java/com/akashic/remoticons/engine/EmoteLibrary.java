@@ -103,7 +103,8 @@ public final class EmoteLibrary {
                     l.iconHash,
                     l.def.interaction() ? l.def.roles()
                         .size() : 1,
-                    l.def.carry()));
+                    l.def.carry(),
+                    l.def.forced()));
         }
         return out;
     }
@@ -182,6 +183,11 @@ public final class EmoteLibrary {
                     if (problem != null) warnings.add(rel + ": " + d.id() + ": " + problem + "; played as a scene");
                     def = d.withCarry(true);
                 }
+                if (m.forced) {
+                    if (!d.interaction())
+                        warnings.add(rel + ": " + d.id() + ": \"forcar\" needs an emote of two roles or more; ignored");
+                    def = def.withForced(true);
+                }
                 emotes.put(d.id(), new Loaded(def, m.name, hash, iconHash, rel));
                 used = true;
             }
@@ -244,6 +250,8 @@ public final class EmoteLibrary {
         String name = "";
         /** {@code "carry": true}: see {@link EmoteDef#carry()}. */
         boolean carry;
+        /** {@code "forcar": true} (or {@code "force": true}): see {@link EmoteDef#forced()}. */
+        boolean forced;
     }
 
     /** Reads {@code <id>.emote.json} ({@code {"name": "Colo", "carry": true}}); empty without one. */
@@ -267,15 +275,19 @@ public final class EmoteLibrary {
             } else {
                 warnings.add(relative(root, meta) + ": no \"name\"");
             }
-            JsonElement c = o.get("carry");
-            m.carry = c != null && c.isJsonPrimitive()
-                && c.getAsJsonPrimitive()
-                    .isBoolean()
-                && c.getAsBoolean();
+            m.carry = flag(o.get("carry"));
+            m.forced = flag(o.get("forcar")) || flag(o.get("force"));
         } catch (IOException | RuntimeException x) {
             warnings.add(relative(root, meta) + ": " + x.getMessage());
         }
         return m;
+    }
+
+    private static boolean flag(JsonElement e) {
+        return e != null && e.isJsonPrimitive()
+            && e.getAsJsonPrimitive()
+                .isBoolean()
+            && e.getAsBoolean();
     }
 
     private static String relative(File root, File f) {

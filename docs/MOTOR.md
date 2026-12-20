@@ -142,6 +142,28 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
 * **Protocolo:** o catálogo leva o `carry` (desde o protocolo 2), então cliente e servidor precisam ser atualizados
   juntos.
 
+### Puxar com um clique (`"forcar": true`)
+
+Qualquer emote de **dois papéis ou mais** (que não seja de carregar) pode deixar quem começou **puxar** outro jogador
+para dentro, sem ele segurar F, como no colo, quando o `.emote.json` diz (2026-12-20, pedido do Gabriel):
+
+```json
+{"name": "Estudo de contato", "forcar": true}
+```
+
+* Enquanto espera, quem começou clica (botão esquerdo ou direito) em outro jogador perto: ele vai para o **próximo
+  papel livre**, no lugar e virado para o lado que o `root` daquele papel diz, igual a quem entra com F. Quando todos
+  os papéis estão ocupados, todos começam juntos. O clique não bate nem usa o item da mão.
+* Valem as mesmas regras de quem entra (perto, livre, sem uma interação dele, espaço no lugar; um emote solo dele
+  acaba). Quem foi puxado vê "Fulano puxou você para um emote (Shift+Z para sair)" e sai com **Shift+Z**, o que acaba
+  a interação para todos, como sempre. Quem clicou vê o motivo quando não dá ("Chegue mais perto para puxar"...).
+* Quem pode puxar é a **mesma regra do colo**: `grab` em `config/remoticons-server.cfg` (`permission` = operadores e
+  a permissão `remoticons.carregar.forcar`; `everyone`; `nobody`). Cada vez fica uma linha no log do servidor.
+* Também vale `"force": true`. Num emote solo o `forcar` é ignorado (com aviso no log). Com `"carry": true` o emote já
+  pode ser pego com um clique; o `forcar` não muda nada nele.
+* **Protocolo 6**: o catálogo leva o `forcar`, então cliente e servidor precisam ser atualizados juntos.
+* Testado nos testes de unidade; **no jogo, com dois jogadores, a conferir**.
+
 ## A câmera segue o corpo
 
 Quando o emote abaixa ou move o jogador (sentar, ajoelhar, deitar, se curvar), a câmera vai junto, em primeira e em

@@ -94,9 +94,17 @@ final class Playing {
         return def != null && def.carry();
     }
 
-    /** A carry still waiting: no pose is drawn, the starter only walks around until he picks someone up. */
-    boolean poseless(EmoteDef def) {
+    /**
+     * A carry still waiting, where the starter walks around until he picks someone up: the file's {@code @wait} is
+     * drawn on him if it has one (bones only, wherever he walks), and nothing at all if it has none.
+     */
+    boolean walkingWait(EmoteDef def) {
         return waiting && def != null && def.carry();
+    }
+
+    /** A carry waiting with no {@code @wait} in its file: no pose is drawn. */
+    boolean poseless(EmoteDef def) {
+        return walkingWait(def) && def.waiting() == null;
     }
 
     /** In a carry under way, the one carried (any role but the first). */

@@ -66,7 +66,7 @@ Uma animação por papel, com `@papel` no fim do nome, no mesmo arquivo:
 ```
 animation.remoticons.carry@carrier   quem começa (o primeiro do arquivo)
 animation.remoticons.carry@carried   quem entra
-animation.remoticons.carry@wait      (opcional) o que quem começou faz enquanto espera
+animation.remoticons.carry@wait      (opcional) pose de quem começou enquanto espera andando (sem ela: nenhuma)
 ```
 
 * Todos os papéis são feitos **na mesma cena do Blockbench**, com o mesmo ponto zero: o `root` de cada papel diz onde
@@ -92,8 +92,10 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
 * O primeiro papel carrega, o segundo é carregado. Quem entra (G) **monta** em quem começou, como num cavalo: o
   servidor faz o `mountEntity`, então a posição, a câmera e a sincronia com os outros jogadores são as do vanilla.
 * **Esperando, quem começou anda livre e sem pose** (2026-12-20, pedido do Gabriel): o colo é ligado na roda, o
-  jogador continua andando, pulando e correndo normalmente, com o botão "Segure para entrar" sobre ele, e nenhuma
-  animação é tocada (nem a de `@wait`). A pose de carregar só começa quando alguém entra (G) ou é pego com um clique.
+  jogador continua andando, pulando e correndo normalmente, com o botão "Segure para entrar" sobre ele. **Quem
+  decide a pose da espera é o arquivo**: sem `carry@wait` nenhuma pose é desenhada; com `carry@wait`, ela é tocada só
+  nos ossos (braços, cabeça) enquanto ele anda, sem prender o corpo no lugar. A pose de carregar só começa quando
+  alguém entra (G) ou é pego com um clique.
   A espera acaba nos mesmos 60 s, com Shift+Z, ou se ele montar em algo, dormir ou mudar de mundo. **A conferir no
   jogo.**
 * **Quem carrega anda, pula e corre** com o emote ligado (as teclas não ficam presas, ao contrário das outras

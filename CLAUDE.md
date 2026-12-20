@@ -32,7 +32,7 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   wheel once, config form).
 * `client/`: `KeyHandler` (Z, held; release is read from the device because a screen stops key bindings; futura3d's
   roulette also defaults to Z and is unbound from it once, see `docs/ANATOMIA.md`; Tab in the wheel opens that roulette),
-  `WheelConfig` (`config/remoticons.cfg`, wheel and sound volume; slots keep any id), `Sfx` (the UI sounds of `sounds.json`: hover
+  `WheelConfig` (`config/remoticons.cfg`, wheel, its size `wheel.scale` and sound volume; slots keep any id; the wheel is 0.75 of its first size since 2026-12-20, `GuiEmoteWheel.radius`), `Sfx` (the UI sounds of `sounds.json`: hover
   cooldown, takes, voice limit; the files are Gabriel's "Horizonte" set, `art/sfx/horizonte/`; the earlier "Eclipse"
   generator `art/sfx/eclipse/build.py` writes over them), `Emotes.play` posts `EmotePlayEvent` and asks the server to play it (`ClientEngine.use`).
 * `body/` (pure): the emote skeleton and Yes Steve Model's anatomy (3D Futura Engine): `Bone` (names of the

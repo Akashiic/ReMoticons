@@ -53,8 +53,20 @@ public class GuiEmoteWheel extends GuiScreen {
         }
     }
 
+    /**
+     * The wheel's outer radius in GUI units: about a quarter of the screen's height (a 54% wide wheel; it was 72%
+     * until 2026-12-20, Gabriel found it too big), times {@code scale} from {@code remoticons.cfg}, kept on screen.
+     */
+    static double radius(int width, int height, double scale) {
+        double r = Math.min(height * RADIUS_OF_HEIGHT, width * RADIUS_OF_WIDTH) * scale;
+        return Math.max(32, Math.min(r, Math.min(height * 0.44, width * 0.4)));
+    }
+
+    /** The default wheel's radius against the screen's height and width (0.75 of the first wheel's). */
+    static final double RADIUS_OF_HEIGHT = 0.27, RADIUS_OF_WIDTH = 0.225;
+
     private double radius() {
-        return Math.max(40, Math.min(height * 0.36, width * 0.3));
+        return radius(width, height, WheelConfig.wheelScale());
     }
 
     private double centerX() {

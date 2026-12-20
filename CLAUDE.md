@@ -20,7 +20,7 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   around the player's draw), `LocalPlayer` (holds the keys in an interaction), `JoinPrompt` (the hold-F prompt, in the middle of the body, over a
   waiting player), `Carry` (the carry emote on the client). Either side may lack the mod (`@NetworkCheckHandler`).
 * **The carry emote** (`"carry": true` in the `.emote.json`, two roles; like Carry On's player carry): the one who
-  joins is mounted on the starter by the server (`Sessions` `Effects.mount`/`dismount`), the carrier walks freely,
+  joins is mounted on the starter by the server (`Sessions` `Effects.mount`/`dismount`), while it waits the starter walks freely with no pose drawn (`Playing.poseless`, Sessions holds nobody in a carry), once someone is picked up the carrier walks freely,
   Shift+Z (Sneak with the wheel's key, `engine/LeaveKeys`) ends it for either and puts the rider down in front of him; Shift alone does nothing (the rider's Sneak binding is held up, since vanilla dismounts a rider who sneaks), and Z with Shift down does not open the wheel. With futura3d API 9 both play `carryon:player`/`carryon:princess`
   (`FuturaBridge.setCarryOn`) and the keyframes are skipped; vanilla plays the file's keyframes. The rider's height and
   place come from `mixin/.../EntityMountedOffsetMixin` (eyes 1.35 over the carrier's feet, 0.4 ahead; client world

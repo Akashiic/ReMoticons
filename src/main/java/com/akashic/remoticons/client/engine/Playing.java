@@ -80,25 +80,32 @@ final class Playing {
         return a != null && !waiting && a.finished((float) ((now - start) / 20.0));
     }
 
-    /**
-     * Whether others hold this player in place (an interaction, or waiting for one; a carry only while it waits).
-     */
+    /** Whether others hold this player in place (an interaction, or waiting for one; never a carry). */
     boolean held(EmoteDef def) {
-        return waiting || (def != null && def.interaction() && !def.carry());
+        if (def != null && def.carry()) return false;
+        return waiting || (def != null && def.interaction());
     }
 
-    /** Whether he may walk without ending it: a carry under way (the carrier walks, the one carried rides). */
+    /**
+     * Whether he may walk without ending it: a carry, waiting (the starter walks freely until he picks someone up) or
+     * under way (the carrier walks, the one carried rides).
+     */
     boolean walks(EmoteDef def) {
-        return !waiting && def != null && def.carry();
+        return def != null && def.carry();
+    }
+
+    /** A carry still waiting: no pose is drawn, the starter only walks around until he picks someone up. */
+    boolean poseless(EmoteDef def) {
+        return waiting && def != null && def.carry();
     }
 
     /** In a carry under way, the one carried (any role but the first). */
     boolean carried(EmoteDef def) {
-        return walks(def) && !role.equals(def.carrier());
+        return !waiting && walks(def) && !role.equals(def.carrier());
     }
 
     /** In a carry under way, the one who carries. */
     boolean carrying(EmoteDef def) {
-        return walks(def) && role.equals(def.carrier());
+        return !waiting && walks(def) && role.equals(def.carrier());
     }
 }

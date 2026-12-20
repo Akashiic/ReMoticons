@@ -235,7 +235,8 @@ class SessionsTest {
                 .waiting());
         a.x += 2;
         s.tick(2, world, fx);
-        assertEquals(0.5, a.x, 1e-9, "held while he waits");
+        assertEquals(2.5, a.x, 1e-9, "not held while he waits: he walks freely");
+        assertNotNull(s.of(1), "walking does not end the wait");
         room = false; // no room to stand is no matter: he is carried
         s.join(b, 1, world, 10, fx);
         assertEquals(Arrays.asList("2>1"), mounts);
@@ -248,7 +249,7 @@ class SessionsTest {
         a.z -= 7;
         s.tick(200, world, fx);
         assertSame(w, s.of(1));
-        assertEquals(10.5, a.x, 1e-9);
+        assertEquals(12.5, a.x, 1e-9);
         // the one carried sneaks: vanilla dismounts him, the carry ends and he is put down
         b.vehicle = -1;
         s.tick(201, world, fx);

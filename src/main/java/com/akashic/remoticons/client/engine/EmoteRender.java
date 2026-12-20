@@ -88,6 +88,8 @@ public final class EmoteRender {
         Playing pl = worldDrawn ? engine.inScreen(p.getEntityId()) : engine.playing(p.getEntityId());
         if (pl == null) return;
         EmoteDef def = engine.def(pl.emote);
+        // waiting in a carry, he walks as always: the pose comes when he picks someone up
+        if (pl.poseless(def)) return;
         Animation a = pl.animation(def);
         if (a == null) return;
         double now = engine.now(event.partialRenderTick);

@@ -25,7 +25,8 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  * Shift+Z (Sneak with the wheel's key) leaves (it ends the interaction for all). In a carry under way nobody is held:
  * the carrier walks with the other in his arms, the one carried rides; Shift+Z ends it for either
  * ({@link LeaveKeys}). Shift alone does not: the one carried has his Sneak binding held up, since a rider who sneaks is
- * dismounted by vanilla on the server. While he waits in a carry emote, a click on another player asks the server to
+ * dismounted by vanilla on the server. Waiting in a carry emote he is not held either (he walks freely, with no pose,
+ * until he picks someone up), and a click on another player asks the server to
  * pick that player up ({@link #onClick}; the server decides who may).
  *
  * <p>

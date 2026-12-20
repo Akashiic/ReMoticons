@@ -19,7 +19,8 @@ import java.util.Map;
  * button over him. Another player within {@link Rules#joinRange} who holds the button takes the next role: he is
  * moved to that role's place in the scene and held there. When every role is taken, all start together. Either
  * leaving (stop, death, logout, another world) ends it for all; waiting too long ends it too.</li>
- * <li>A <b>carry</b> emote ({@link EmoteDef#carry()}) waits the same way, but whoever joins is put to ride the
+ * <li>A <b>carry</b> emote ({@link EmoteDef#carry()}) waits too, but its starter is not held (he walks freely and
+ * clients draw no pose until someone is picked up), and whoever joins is put to ride the
  * starter, as with the mod Carry On: from then on nobody is held, the carrier walks where he likes with the other in
  * his arms. It ends when either leaves (Shift+Z on the client, or the one carried no longer riding), and the one
  * carried is then put down in front of the carrier. The starter may also pick someone up himself
@@ -388,7 +389,8 @@ public final class Sessions {
                 endSession(s, fx, why);
                 continue;
             }
-            if (!s.emote.interaction() || (s.emote.carry() && !s.waiting)) continue;
+            // a carry holds nobody: waiting, the starter walks freely; under way, the carrier walks with his rider
+            if (!s.emote.interaction() || s.emote.carry()) continue;
             for (Map.Entry<String, Integer> e : s.members.entrySet()) {
                 Actor m = world.actor(e.getValue());
                 double[] p = s.spot(e.getKey());

@@ -118,7 +118,7 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
   dois corpos. A plaqueta do nome fica em pé, sobre o lugar do jogador.
 * A entrada e a saída de todo emote são misturadas em 0,15 s.
 
-## Proteção dos emotes (protocolo 3)
+## Proteção dos emotes (protocolo 3; o 4 só acrescentou o desbloqueio)
 
 * **No caminho:** a cada conexão, cliente e servidor combinam uma chave só daquela conexão (Diffie-Hellman, grupo de
   2048 bits do RFC 3526; um par novo dos dois lados a cada vez). Cada pedaço de arquivo (até 30 000 bytes) vai
@@ -153,6 +153,48 @@ O servidor de produção fica atrás de um proxy Velocity, com o servidor de jog
   a roda vazia. O servidor antigo esquece o jogador ao vê-lo sair.
 * Os pacotes respeitam o limite do 1.7.10 (32 767 bytes): pedaços de até 30 000 bytes, pedidos de até 500 arquivos.
 
+## Desbloqueio: quem pode usar cada emote (protocolo 4)
+
+Todo emote do servidor começa **bloqueado**. O jogador vê todos na aba **Emotes** do menu "Organizar emotes" (com
+cadeado e uma prévia: o próprio boneco dele fazendo o emote, só na tela dele), mas só usa os que tem. Os que ele tem
+ficam na aba **Meus Emotes**, a primeira, e só eles vão para a roda.
+
+* **Quem tem todos:** operadores (`/op`), o dono de um mundo de single player, quem recebeu `*`, e no Crucible quem
+  tem a permissão `remoticons.todos` (do LuckPerms, por exemplo para um cargo).
+* **Um a um:** `/remoticons dar <jogador> <emote>` ou a permissão `remoticons.emote.<id>`.
+* O servidor confere a cada uso: um cliente alterado que peça um emote bloqueado recebe "está bloqueado" e nada toca.
+  Um emote que o jogador perdeu continua na roda dele, apagado e com cadeado.
+* Quem **entra** num emote de dupla (segurando o botão) não precisa tê-lo, a não ser com `joinNeedsUnlock=true`.
+* O servidor diz ao cliente o que ele tem (mensagem `Owned`) depois do catálogo e sempre que muda; confere de novo a
+  cada 5 s (um `/op`, um cargo novo no LuckPerms ou o arquivo editado à mão aparecem sozinhos).
+
+### Comandos (operador ou console)
+
+| Comando | O que faz |
+|---|---|
+| `/remoticons dar <jogador> <emote> [emote...]` | desbloqueia (vários separados por espaço ou vírgula) |
+| `/remoticons dar <jogador> *` ou `/remoticons liberartudo <jogador>` | todos, inclusive os que forem adicionados depois (bom para streamer) |
+| `/remoticons tirar <jogador> <emote...>` | bloqueia de novo; `tirar <jogador> *` tira tudo, inclusive o `*` |
+| `/remoticons ver <jogador>` | o que ele tem |
+| `/remoticons list`, `/remoticons reload` | como antes |
+
+Em inglês também: `give`, `unlockall`, `take`, `show`; e `/emotes` no lugar de `/remoticons`. O jogador precisa ter
+entrado no servidor ao menos uma vez (o servidor acha o UUID pelo nome). Uma loja, um plugin de caixas ou um site
+desbloqueia um emote rodando `remoticons dar <jogador> <emote>` pelo console.
+
+### O arquivo (`remoticons/desbloqueios.txt`)
+
+Um jogador por linha, legível e editável à mão (o servidor relê quando o arquivo muda):
+
+```
+069a79f4-44e9-4726-a5be-fca90e38aaf5 Notch: *
+61699b2e-d327-4a01-9f1e-0ea8c3f06bc6 jeb_: wave, sit, dance
+```
+
+Vários servidores atrás do mesmo proxy podem apontar `unlocks.file` para o mesmo arquivo (se estiverem na mesma
+máquina): cada um relê o arquivo quando o outro o muda. Dois comandos no mesmo instante em servidores diferentes
+podem se atropelar; para muitos servidores, um banco de dados fica para depois.
+
 ## Configuração do servidor (`config/remoticons-server.cfg`)
 
 | Chave | Padrão | O que é |
@@ -161,6 +203,9 @@ O servidor de produção fica atrás de um proxy Velocity, com o servidor de jog
 | `emotes.viewRange` | 96 | até quantos blocos os outros veem o emote |
 | `interaction.joinRange` | 4 | distância máxima para entrar numa interação |
 | `interaction.waitSeconds` | 60 | quanto tempo quem começou espera |
+| `unlocks.locked` | true | emotes começam bloqueados; `false` libera todos para todos (o comportamento antigo) |
+| `unlocks.file` | `remoticons/desbloqueios.txt` | onde ficam os desbloqueios |
+| `unlocks.joinNeedsUnlock` | false | quem entra num emote de dupla também precisa tê-lo |
 
 ## Requisitos
 

@@ -1,5 +1,8 @@
 # ReMoticons: lista de assets da roda de emotes e do menu "Organizar emotes"
 
+> **Os tamanhos deste documento foram substituídos pelos de [`ASSETS-HD.md`](ASSETS-HD.md)** (arte @6x, as abas
+> Meus Emotes / Emotes, cadeado e prévia). O resto (o que cada peça é, estilo, cores) continua valendo.
+
 Esta é a lista do que desenhar para as telas da imagem de referência (a roda que abre segurando **Z** e o menu
 **Organizar emotes**). O código já está pronto e **já funciona sem nenhuma destas imagens**: cada peça que falta é
 desenhada pelo próprio mod com formas simples nas cores do design. Assim que um arquivo com o nome certo entra na pasta

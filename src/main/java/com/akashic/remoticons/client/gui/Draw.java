@@ -246,9 +246,9 @@ public final class Draw {
         Minecraft.getMinecraft()
             .getTextureManager()
             .bindTexture(loc);
-        // The art is painted smooth, at twice the GUI size: filter it smoothly when it is scaled.
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        // The art is painted smooth, at several times the GUI size: filtered smoothly, and shrunk through mipmaps
+        // so a 4x texture on a small GUI scale does not shimmer or look grainy.
+        smooth(loc);
         blend();
         GL11.glDisable(GL11.GL_ALPHA_TEST);
         Tessellator t = Tessellator.instance;
@@ -262,6 +262,30 @@ public final class Draw {
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
     }
 
+    private static final java.util.Set<ResourceLocation> MIPMAPPED = new java.util.HashSet<>();
+
+    /** Forgets which textures got mipmaps (a resource reload makes new ones). */
+    static void forgetMipmaps() {
+        MIPMAPPED.clear();
+    }
+
+    /** Linear filtering, with mipmaps made once per texture where the driver can make them. */
+    private static void smooth(ResourceLocation loc) {
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        if (MIPMAPPED.add(loc)) {
+            org.lwjgl.opengl.ContextCapabilities caps = org.lwjgl.opengl.GLContext.getCapabilities();
+            boolean made = true;
+            if (caps.OpenGL30) org.lwjgl.opengl.GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
+            else if (caps.GL_EXT_framebuffer_object)
+                org.lwjgl.opengl.EXTFramebufferObject.glGenerateMipmapEXT(GL11.GL_TEXTURE_2D);
+            else made = false;
+            GL11.glTexParameteri(
+                GL11.GL_TEXTURE_2D,
+                GL11.GL_TEXTURE_MIN_FILTER,
+                made ? GL11.GL_LINEAR_MIPMAP_LINEAR : GL11.GL_LINEAR);
+        }
+    }
+
     /**
      * A nine-slice texture over the rectangle: the corners ({@code corner} texture pixels, drawn {@code scale} screen
      * pixels per texture pixel) stay as they are, the edges and the middle stretch.
@@ -270,6 +294,14 @@ public final class Draw {
         double w, double h) {
         double c = Math.min(corner * scale, Math.min(w, h) / 2);
         double cu = (double) corner / texW, cv = (double) corner / texH;
+        // A file of another size than the one named here is high-definition art (ASSETS-HD.md): its corner is
+        // Ui.HD_DENSITY pixels a GUI unit, whatever the file's size, so a panel can be painted at its full size.
+        int[] file = Ui.size(loc);
+        if (file != null && (file[0] != texW || file[1] != texH) && file[0] > 0 && file[1] > 0) {
+            double px = corner * scale * Ui.HD_DENSITY;
+            cu = Math.min(0.5, px / file[0]);
+            cv = Math.min(0.5, px / file[1]);
+        }
         double[] xs = { x, x + c, x + w - c, x + w };
         double[] ys = { y, y + c, y + h - c, y + h };
         double[] us = { 0, cu, 1 - cu, 1 };

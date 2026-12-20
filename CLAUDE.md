@@ -12,11 +12,11 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   `<server folder>/remoticons/emotes_server/` (created, subfolders read), as Blockbench `.animation.json`; clients
   download them sealed with a key of that connection (`engine/Seal`: Diffie-Hellman group 14 + AES-128-GCM, JDK
   only) and keep them **in memory only** (`engine/Download`); nothing of an emote is written to the player's disk,
-  and the old `.minecraft/remoticons/cache/` is deleted at start. `Wire.PROTOCOL` is 3. `engine/` (pure): `AnimationFile` (Bedrock parser),
+  and the old `.minecraft/remoticons/cache/` is deleted at start. `Wire.PROTOCOL` is 4. `engine/` (pure): `AnimationFile` (Bedrock parser),
   `Animation`, `Channel`, `EmoteDef` (id after the last dot, roles `@role`, `@wait`), `EmoteLibrary` (folder scan),
   `Wire` (the `remoticons` channel's messages), `Sessions` (who plays what, interactions: wait, join, place, end),
   `Placement`. `server/`: `ServerEngine`, `ServerConfig` (`config/remoticons-server.cfg`), `EmoteCommand`
-  (`/remoticons reload|list`). `client/engine/`: `ClientEngine` (catalog, files in memory, plays), `EmoteRender` (the `root`
+  (`/remoticons dar|tirar|liberartudo|ver|reload|list`). `client/engine/`: `ClientEngine` (catalog, files in memory, plays), `EmoteRender` (the `root`
   around the player's draw), `LocalPlayer` (holds the keys in an interaction), `JoinPrompt` (the hold-G button over a
   waiting player), `Carry` (the carry emote on the client). Either side may lack the mod (`@NetworkCheckHandler`).
 * **The carry emote** (`"carry": true` in the `.emote.json`, two roles; like Carry On's player carry): the one who
@@ -53,8 +53,18 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
 ## Rules
 
 * **Every texture is optional**: `Ui.has` checks the resource packs and the screens draw the piece in code when it is
-  missing. The artist's list is `docs/ASSETS.md`; its sizes and radii are the constants in `Ui` and `WheelRenderer`
-  (change both together). Textures are drawn at half size (made at 2x). Emote icons are white and tinted in code.
+  missing. The artist's list is `docs/ASSETS-HD.md` (sizes, @6x: `Ui.HD_DENSITY` texture pixels a GUI unit; the wheel
+  is sized for 4K) over `docs/ASSETS.md` (what each piece is); its sizes and radii are the constants in `Ui`,
+  `WheelRenderer` and `GuiEmoteEditor` (change them together). A nine-slice file of the old declared size is drawn as
+  before; any other size is read as @6x (`Draw.nineSlice`). Textures get mipmaps (`Draw.smooth`). Emote icons are
+  white and tinted in code.
+* **Text is `client/gui/HdFont`** (Spectral, OFL, `assets/remoticons/font/`), not the vanilla font: go through
+  `Draw.text`/`heading`/`centeredText`/`centeredHeading` and measure with `Draw.width`. `-Dremoticons.vanillaFont=true`
+  falls back.
+* **Unlocks** (protocol 4): emotes start locked; `engine/Unlocks` (pure, the `remoticons/desbloqueios.txt` file),
+  `server/UnlockStore`, `server/BukkitPerms` (`remoticons.todos`, `remoticons.emote.<id>` by reflection), `Wire.Owned`,
+  `/remoticons dar|tirar|liberartudo|ver`. The editor has two tabs (`GuiEmoteEditor`: Meus Emotes = the wheel, Emotes
+  = catalog with locks and a preview, `ClientEngine.preview`, drawn in screens only through `EmoteRender`).
 * No text in textures: all text comes from `lang/` (pt_BR and en_US).
 * `./gradlew spotlessApply build -x javadoc` must pass; runtime code targets Java 8 bytecode.
 * What is not verified in game is written as "to be checked".

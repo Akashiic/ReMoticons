@@ -526,7 +526,7 @@ public class GuiEmoteEditor extends GuiScreen {
         }
         Emote e = previewId == null ? null : EmoteRegistry.get(previewId);
         double cx = leftX + leftW / 2.0;
-        int feet = (int) (secY + secH * 0.58);
+        int feet = (int) (secY + secH * 0.62);
         // the stage under the feet: a gold ring of light
         Draw.additive(true);
         if (Ui.has(Ui.PREVIEW_STAGE)) Draw.texture(Ui.PREVIEW_STAGE, cx - 40, feet - 8, 80, 16);
@@ -541,8 +541,9 @@ public class GuiEmoteEditor extends GuiScreen {
         }
         Draw.additive(false);
         if (mc.thePlayer != null && in > 0.2) {
-            int scale = (int) Math.max(12, Math.min(secH * 0.21, leftW * 0.3));
-            WheelRenderer.drawPlayer(cx, feet, scale, mc.thePlayer, mouseX, mouseY);
+            int scale = (int) Math.max(12, Math.min(secH * 0.25, leftW * 0.32));
+            // facing the viewer, not the mouse: the emote reads best from the front
+            WheelRenderer.drawPlayer(cx, feet, scale, mc.thePlayer, (int) cx, (int) (feet - scale * 1.62));
         }
         if (e == null) {
             Draw.centeredText(
@@ -714,11 +715,13 @@ public class GuiEmoteEditor extends GuiScreen {
         }
         int totalRows = (list.size() + cols - 1) / cols;
         if (totalRows > rows) {
-            int bx = rightX + rightW - 5;
-            Draw.rect(bx, gridY, bx + 2, gridY + gridH, 0x40000000);
-            double h = gridH * (double) rows / totalRows;
+            int bx = rightX + rightW - 6;
+            double h = Math.max(12, gridH * (double) rows / totalRows);
             double y = gridY + (gridH - h) * scroll / (totalRows - rows);
-            Draw.rect(bx, y, bx + 2, y + h, Ui.GOLD);
+            if (Ui.has(Ui.SCROLL_TRACK)) Draw.nineSlice(Ui.SCROLL_TRACK, 16, 64, 8, Ui.TEX_SCALE, bx, gridY, 4, gridH);
+            else Draw.box(bx, gridY, bx + 4, gridY + gridH, 0.6, 0xFFCFB57A, Ui.NAVY, Ui.NAVY_LIGHT);
+            if (Ui.has(Ui.SCROLL_THUMB)) Draw.nineSlice(Ui.SCROLL_THUMB, 16, 64, 8, Ui.TEX_SCALE, bx - 1, y, 6, h);
+            else Draw.box(bx - 1, y, bx + 5, y + h, 0.6, Ui.GOLD_DARK, 0xFFFFE08A, Ui.GOLD);
         }
     }
 

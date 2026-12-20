@@ -84,6 +84,38 @@ public final class Ui {
     public static final ResourceLocation SCROLL_THUMB = tex("editor/scroll_thumb.png");
 
     private static final Map<ResourceLocation, Boolean> PRESENT = new HashMap<>();
+    private static final Map<ResourceLocation, int[]> SIZES = new HashMap<>();
+    /**
+     * Texture pixels a GUI unit in the high-definition art (docs/ASSETS-HD.md): six, the GUI scale Minecraft picks by
+     * itself on a 1440p screen (four on 1080p, where the art is then drawn shrunk, through mipmaps).
+     */
+    public static final int HD_DENSITY = 6;
+
+    /** The texture file's width and height in pixels (read from its header once), or null when it is missing. */
+    public static int[] size(ResourceLocation loc) {
+        if (SIZES.containsKey(loc)) return SIZES.get(loc);
+        int[] wh = null;
+        try (java.io.InputStream in = Minecraft.getMinecraft()
+            .getResourceManager()
+            .getResource(loc)
+            .getInputStream();
+            javax.imageio.stream.ImageInputStream iis = javax.imageio.ImageIO.createImageInputStream(in)) {
+            java.util.Iterator<javax.imageio.ImageReader> readers = javax.imageio.ImageIO.getImageReaders(iis);
+            if (readers.hasNext()) {
+                javax.imageio.ImageReader r = readers.next();
+                try {
+                    r.setInput(iis);
+                    wh = new int[] { r.getWidth(0), r.getHeight(0) };
+                } finally {
+                    r.dispose();
+                }
+            }
+        } catch (Exception e) {
+            wh = null;
+        }
+        SIZES.put(loc, wh);
+        return wh;
+    }
 
     public static ResourceLocation tex(String path) {
         return new ResourceLocation(ReMoticons.MODID, "textures/gui/" + path);
@@ -115,7 +147,9 @@ public final class Ui {
         @Override
         public void onResourceManagerReload(IResourceManager manager) {
             PRESENT.clear();
+            SIZES.clear();
             HdFont.reload();
+            Draw.forgetMipmaps();
         }
     };
 

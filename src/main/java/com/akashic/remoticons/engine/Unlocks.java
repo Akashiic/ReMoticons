@@ -179,7 +179,8 @@ public final class Unlocks {
 
     public void write(Writer out) throws IOException {
         out.write("# ReMoticons: emotes desbloqueados por jogador (UUID, nome, e os emotes; * = todos, os futuros\n");
-        out.write("# também). Edite com o servidor parado ou use /remoticons dar|tirar|ver. Operadores têm todos.\n");
+        out.write(
+            "# também). Pode editar à mão (o servidor relê) ou usar /remoticons dar|tirar|ver. Operadores têm todos.\n");
         for (Map.Entry<UUID, Entry> p : players.entrySet()) {
             Entry e = p.getValue();
             List<String> list = new ArrayList<>();

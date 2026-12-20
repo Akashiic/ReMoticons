@@ -17,7 +17,7 @@ Forge 1.7.10 client mod: an emote wheel and its editor (Akashiic's improved emot
   `Wire` (the `remoticons` channel's messages), `Sessions` (who plays what, interactions: wait, join, place, end),
   `Placement`. `server/`: `ServerEngine`, `ServerConfig` (`config/remoticons-server.cfg`), `EmoteCommand`
   (`/remoticons dar|tirar|liberartudo|ver|reload|list`). `client/engine/`: `ClientEngine` (catalog, files in memory, plays), `EmoteRender` (the `root`
-  around the player's draw), `LocalPlayer` (holds the keys in an interaction), `JoinPrompt` (the hold-G button over a
+  around the player's draw), `LocalPlayer` (holds the keys in an interaction), `JoinPrompt` (the hold-F prompt, in the middle of the body, over a
   waiting player), `Carry` (the carry emote on the client). Either side may lack the mod (`@NetworkCheckHandler`).
 * **The carry emote** (`"carry": true` in the `.emote.json`, two roles; like Carry On's player carry): the one who
   joins is mounted on the starter by the server (`Sessions` `Effects.mount`/`dismount`), the carrier walks freely,

@@ -73,7 +73,7 @@ animation.remoticons.carry@wait      (opcional) o que quem começou faz enquanto
   aquele jogador fica em relação a quem começou. O servidor põe cada jogador nesse lugar e virado para esse lado.
 * Como funciona no jogo: quem começa escolhe o emote na roda e **fica parado esperando**. Sobre ele aparece um
   **botão "Segure para entrar"** (tecla **G**, muda em Controles), que só aparece para quem **mira nele** de perto
-  (até 4,5 blocos). Segurar o G por 1 segundo pede para entrar; o servidor confere (distância, papel livre, espaço no
+  (até 4,5 blocos). Segurar o F por 1 segundo (tecla em Controles, "Segurar (emote em dupla)") pede para entrar; o servidor confere (distância, papel livre, espaço no
   lugar), encaixa o jogador e, quando todos os papéis estão ocupados, todos começam juntos.
 * Qualquer um sai com **Shift**, e a interação acaba para todos. Também acaba se alguém sair do servidor, morrer,
   mudar de mundo, ou se ninguém entrar em 60 segundos (`waitSeconds`).

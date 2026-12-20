@@ -206,7 +206,7 @@ public final class JoinPrompt {
         if (fill > 0) Draw.sector(keyX, 0, r + 1.6, r + 3, 0, 360 * fill, Ui.GOLD);
         String key = GameSettings.getKeyDisplayString(JOIN.getKeyCode());
         if (key.length() > 3) key = key.substring(0, 3);
-        Draw.centeredHeading(font, 1.25, key, keyX, -5.6, 2 * r, Ui.NAVY, false);
+        Draw.centeredHeading(font, 1.25, key, keyX, -4.55, 2 * r, Ui.NAVY, false);
         Draw.alpha = keep;
 
         GL11.glDepthMask(true);

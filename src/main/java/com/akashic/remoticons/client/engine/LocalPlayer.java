@@ -3,6 +3,9 @@ package com.akashic.remoticons.client.engine;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraftforge.client.event.MouseEvent;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -18,7 +21,8 @@ import cpw.mods.fml.common.gameevent.TickEvent;
  * The local player's own emote. A solo emote ends as soon as he walks, jumps or sneaks (he asks the server, and lets
  * go of the pose at once). In an interaction, or waiting for one, he is held: the movement keys do nothing, and
  * Sneak leaves (it ends the interaction for all). In a carry under way nobody is held: the carrier walks with the
- * other in his arms, the one carried rides; Sneak ends it for either.
+ * other in his arms, the one carried rides; Sneak ends it for either. While he waits in a carry emote, a click on
+ * another player asks the server to pick that player up ({@link #onClick}; the server decides who may).
  *
  * <p>
  * Held the way Kunftig holds a player at a ship's helm ({@code MoveKeys}), because the modpack's mods replace
@@ -103,6 +107,29 @@ public final class LocalPlayer {
             return;
         }
         if (sneak || (free && walk)) ClientEngine.INSTANCE.stopMine();
+    }
+
+    /**
+     * Waiting to carry someone, a click (either button) on a player asks to pick him up, and does nothing else: no
+     * blow, no use of the held item. Forge's bus.
+     */
+    @SubscribeEvent
+    public void onClick(MouseEvent event) {
+        if (!event.buttonstate || (event.button != 0 && event.button != 1)) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.currentScreen != null || mc.thePlayer == null) return;
+        Playing p = mine();
+        if (p == null || !p.waiting) return;
+        EmoteDef def = ClientEngine.INSTANCE.def(p.emote);
+        if (def == null || !def.carry()
+            || !def.carrier()
+                .equals(p.role))
+            return;
+        MovingObjectPosition hit = mc.objectMouseOver;
+        if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.ENTITY
+            || !(hit.entityHit instanceof EntityPlayer)) return;
+        ClientEngine.INSTANCE.grab(hit.entityHit.getEntityId());
+        event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

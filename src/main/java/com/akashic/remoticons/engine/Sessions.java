@@ -22,7 +22,8 @@ import java.util.Map;
  * <li>A <b>carry</b> emote ({@link EmoteDef#carry()}) waits the same way, but whoever joins is put to ride the
  * starter, as with the mod Carry On: from then on nobody is held, the carrier walks where he likes with the other in
  * his arms. It ends when either leaves (the one carried by sneaking, which also dismounts him in vanilla), and the one
- * carried is then put down in front of the carrier.</li>
+ * carried is then put down in front of the carrier. The starter may also pick someone up himself
+ * ({@link #grab}), when the server lets him.</li>
  * </ul>
  * The game itself is behind {@link World}, so this is tested without Minecraft. Server thread only.
  */
@@ -264,6 +265,61 @@ public final class Sessions {
             }
         }
         s.version = ++versions;
+    }
+
+    /**
+     * The starter of a carry emote, still waiting, picks another player up himself (a click on him), without that
+     * player holding the button. Whoever may do it is the caller's to decide (a permission). The same checks as
+     * {@link #join} apply, seen from the one carried (free, close, not in an interaction of his own; a solo emote of
+     * his
+     * ends), but the carrier is the one told why it failed. He gets down the usual way: sneaking.
+     *
+     * @return whether {@code target} now rides the carrier
+     */
+    public boolean grab(Actor carrier, int target, World world, long now, Effects fx) {
+        Session s = byEntity.get(carrier.entity());
+        if (s == null || !s.waiting
+            || !s.emote.carry()
+            || !Integer.valueOf(carrier.entity())
+                .equals(s.members.get(s.emote.carrier()))) {
+            fx.notice(carrier.entity(), "grab_not_waiting", "");
+            return false;
+        }
+        Actor t = target == carrier.entity() ? null : world.actor(target);
+        if (t == null) {
+            fx.notice(carrier.entity(), "grab_gone", "");
+            return false;
+        }
+        Session theirs = byEntity.get(target);
+        if (!t.free() || (theirs != null && theirs.emote.interaction())) {
+            fx.notice(carrier.entity(), "grab_busy", "");
+            return false;
+        }
+        Effects told = new Effects() {
+
+            @Override
+            public void place(Actor actor, double x, double y, double z, float yaw) {
+                fx.place(actor, x, y, z, yaw);
+            }
+
+            @Override
+            public void notice(int entity, String key, String arg) {
+                // what join would tell the one joining is the carrier's to know here
+                fx.notice(entity == target ? carrier.entity() : entity, entity == target ? "grab_" + key : key, arg);
+            }
+
+            @Override
+            public void mount(Actor rider, Actor host) {
+                fx.mount(rider, host);
+            }
+
+            @Override
+            public void dismount(int rider, int host) {
+                fx.dismount(rider, host);
+            }
+        };
+        join(t, carrier.entity(), world, now, told);
+        return byEntity.get(target) == s;
     }
 
     /** Ends what has to end and puts held players back. Once a tick. */

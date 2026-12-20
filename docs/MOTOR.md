@@ -95,6 +95,13 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
   posto no chão **à frente** de quem carregava, virado para ele (ou nos pés dele, se não houver espaço).
 * Acaba também se um dos dois morrer, sair, mudar de mundo, ou se o carregado deixar de estar montado.
 * Só pode carregar quem está livre (vivo, sem montar nada, sem dormir); quem entra para o emote solo que fazia.
+* **Pegar com um clique** (protocolo 5): enquanto espera no emote de carregar, quem começou pode clicar (botão
+  esquerdo ou direito) em outro jogador perto, e ele vai para o colo sem segurar F. O clique não bate nem usa o item da
+  mão. Valem as mesmas regras de quem entra (perto, livre, sem uma interação dele; um emote solo dele acaba), e quem foi
+  pego vê "Fulano pegou você no colo (agache para descer)" e desce com **Shift**, como sempre. Quem pode fazer isso é
+  `grab` em `config/remoticons-server.cfg`, seção `interaction`: `permission` (o padrão: operadores e quem tiver a
+  permissão `remoticons.carregar.forcar`, pelo LuckPerms por exemplo), `everyone` ou `nobody`. Cada vez que alguém é
+  pego fica uma linha no log do servidor. **A conferir no jogo** (testado só nos testes de unidade).
 * **No modelo do 3D Futura Engine** (3D Futura Engine com API 9 ou mais nova): quem carrega toca `carryon:player` e quem
   é carregado toca `carryon:princess`, as mesmas animações que o YSM 1.20 toca com o Carry On. Os modelos que trazem
   essas animações usam as suas; os outros usam as do modelo padrão (CC0). O carregado é desenhado no colo pelo

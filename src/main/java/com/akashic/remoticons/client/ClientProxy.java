@@ -38,6 +38,7 @@ public class ClientProxy extends CommonProxy {
         FMLCommonHandler.instance()
             .bus()
             .register(LocalPlayer.INSTANCE);
+        MinecraftForge.EVENT_BUS.register(LocalPlayer.INSTANCE);
         FMLCommonHandler.instance()
             .bus()
             .register(JoinPrompt.INSTANCE);

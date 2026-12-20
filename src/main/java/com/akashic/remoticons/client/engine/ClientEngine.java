@@ -178,6 +178,13 @@ public final class ClientEngine {
         if (serverHasEngine) send(new Wire.Join(entity));
     }
 
+    /**
+     * Waiting in a carry emote, the local player clicked another player: the server decides whether he picks him up.
+     */
+    void grab(int entity) {
+        if (serverHasEngine) send(new Wire.Grab(entity));
+    }
+
     private void send(Wire.Message m) {
         Net.channel()
             .sendToServer(Net.packet(m));

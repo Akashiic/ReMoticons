@@ -72,6 +72,12 @@ public final class ClientEngine {
     private static final int WANT_CHUNK = 500;
     private final Download download = new Download();
     final Map<Integer, Playing> playing = new HashMap<>();
+    /** What the server lets this player use: every emote, or these ids (nothing until it says). */
+    private boolean ownsAll;
+    private final Set<String> owned = new HashSet<>();
+    /** The emote the editor's preview shows on the player (drawn in screens only), and since when. */
+    private String preview;
+    private double previewStart;
     private long ticks;
 
     private ClientEngine() {}
@@ -101,12 +107,58 @@ public final class ClientEngine {
         return playing.get(entity);
     }
 
+    /** Whether the server lets this player use the emote (the others are shown locked). */
+    public boolean owns(String id) {
+        return ownsAll || owned.contains(id);
+    }
+
+    /** Whether the server lets this player use every emote (an operator, or one given them all). */
+    public boolean ownsAll() {
+        return ownsAll;
+    }
+
+    /**
+     * Shows an emote on the local player where a screen draws him (the editor's preview), from its start and over
+     * again; null stops it. The world still shows what the server says he plays.
+     */
+    public void preview(String id) {
+        preview = id;
+        previewStart = now(0);
+    }
+
+    /** Whether the emote's file is here, so a preview can show it. */
+    public boolean ready(String id) {
+        return defs.containsKey(id);
+    }
+
+    /** What a screen draws the local player playing: the editor's preview, or else what he plays. */
+    Playing inScreen(int entity) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (preview == null || mc.thePlayer == null || entity != mc.thePlayer.getEntityId()) return playing.get(entity);
+        EmoteDef def = defs.get(preview);
+        if (def == null) return playing.get(entity);
+        String role = def.interaction() ? def.roles()
+            .get(0) : "";
+        Playing p = new Playing(entity, preview, role, previewStart, 0, 0, 0, 0, false);
+        // over again: a loop goes on by itself, the rest starts over a second after it ended
+        double now = now(0);
+        if (p.over(def, now - 20)) {
+            previewStart = now;
+            p = new Playing(entity, preview, role, previewStart, 0, 0, 0, 0, false);
+        }
+        return p;
+    }
+
     // -- the player's own requests ---------------------------------------------------------------------------------
 
     /** Asks the server to play an emote. */
     public void use(Emote emote) {
         if (!serverHasEngine) {
             notice("no_server", "");
+            return;
+        }
+        if (!owns(emote.id())) {
+            notice("locked", emote.id());
             return;
         }
         send(new Wire.Use(emote.id()));
@@ -146,6 +198,11 @@ public final class ClientEngine {
         } else if (m instanceof Wire.Stop) {
             Playing p = playing.get(((Wire.Stop) m).entity);
             if (p != null && !p.stopping()) p.stopped = now(0);
+        } else if (m instanceof Wire.Owned) {
+            Wire.Owned o = (Wire.Owned) m;
+            ownsAll = o.all;
+            owned.clear();
+            owned.addAll(o.ids);
         } else if (m instanceof Wire.Notice) {
             Wire.Notice n = (Wire.Notice) m;
             notice(n.key, n.arg);
@@ -301,6 +358,9 @@ public final class ClientEngine {
         hellos = 0;
         inWorld = 0;
         serverHasEngine = false;
+        ownsAll = false;
+        owned.clear();
+        preview = null;
         catalog.clear();
         defs.clear();
         download.clear();

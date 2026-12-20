@@ -71,8 +71,51 @@ public final class Ui {
     public static final ResourceLocation BUTTON_DARK_HOVER = tex("editor/button_dark_hover.png");
     public static final ResourceLocation MOUSE = tex("editor/mouse.png");
     public static final ResourceLocation DROP_ARROW = tex("editor/drop_arrow.png");
+    public static final ResourceLocation TAB = tex("editor/tab.png");
+    public static final ResourceLocation TAB_ACTIVE = tex("editor/tab_active.png");
+    public static final ResourceLocation TAB_HOVER = tex("editor/tab_hover.png");
+    public static final ResourceLocation LOCK = tex("editor/lock.png");
+    public static final ResourceLocation UNLOCKED = tex("editor/unlocked.png");
+    public static final ResourceLocation PREVIEW = tex("editor/preview_panel.png");
+    public static final ResourceLocation PREVIEW_STAGE = tex("editor/preview_stage.png");
+    public static final ResourceLocation STATUS_LINE = tex("editor/status_line.png");
+    public static final ResourceLocation TILE_LOCKED = tex("editor/tile_locked.png");
+    public static final ResourceLocation SCROLL_TRACK = tex("editor/scroll_track.png");
+    public static final ResourceLocation SCROLL_THUMB = tex("editor/scroll_thumb.png");
 
     private static final Map<ResourceLocation, Boolean> PRESENT = new HashMap<>();
+    private static final Map<ResourceLocation, int[]> SIZES = new HashMap<>();
+    /**
+     * Texture pixels a GUI unit in the high-definition art (docs/ASSETS-HD.md): six, the GUI scale Minecraft picks by
+     * itself on a 1440p screen (four on 1080p, where the art is then drawn shrunk, through mipmaps).
+     */
+    public static final int HD_DENSITY = 6;
+
+    /** The texture file's width and height in pixels (read from its header once), or null when it is missing. */
+    public static int[] size(ResourceLocation loc) {
+        if (SIZES.containsKey(loc)) return SIZES.get(loc);
+        int[] wh = null;
+        try (java.io.InputStream in = Minecraft.getMinecraft()
+            .getResourceManager()
+            .getResource(loc)
+            .getInputStream();
+            javax.imageio.stream.ImageInputStream iis = javax.imageio.ImageIO.createImageInputStream(in)) {
+            java.util.Iterator<javax.imageio.ImageReader> readers = javax.imageio.ImageIO.getImageReaders(iis);
+            if (readers.hasNext()) {
+                javax.imageio.ImageReader r = readers.next();
+                try {
+                    r.setInput(iis);
+                    wh = new int[] { r.getWidth(0), r.getHeight(0) };
+                } finally {
+                    r.dispose();
+                }
+            }
+        } catch (Exception e) {
+            wh = null;
+        }
+        SIZES.put(loc, wh);
+        return wh;
+    }
 
     public static ResourceLocation tex(String path) {
         return new ResourceLocation(ReMoticons.MODID, "textures/gui/" + path);
@@ -104,8 +147,27 @@ public final class Ui {
         @Override
         public void onResourceManagerReload(IResourceManager manager) {
             PRESENT.clear();
+            SIZES.clear();
+            HdFont.reload();
+            Draw.forgetMipmaps();
         }
     };
+
+    /** A padlock {@code size} wide with its top-left at (x, y): the texture, or a gold one drawn in code. */
+    public static void lock(double x, double y, double size) {
+        if (has(LOCK)) {
+            Draw.texture(LOCK, x, y, size, size * 1.2);
+            return;
+        }
+        double w = size, cx = x + w / 2;
+        // shackle, then the body with a dark keyhole
+        Draw.ring(cx, y + w * 0.42, w * 0.22, w * 0.34, Draw.fade(GOLD_DARK, 1));
+        Draw.ring(cx, y + w * 0.42, w * 0.24, w * 0.32, GOLD);
+        Draw.rect(x + w * 0.06, y + w * 0.46, x + w * 0.94, y + w * 1.18, 0xFF7A5414);
+        Draw.rect(x + w * 0.12, y + w * 0.5, x + w * 0.88, y + w * 1.12, 0xFFFFD97A, GOLD);
+        Draw.disc(cx, y + w * 0.74, w * 0.1, NAVY);
+        Draw.rect(cx - w * 0.04, y + w * 0.74, cx + w * 0.04, y + w * 0.96, NAVY);
+    }
 
     /** A nine-slice texture if present; otherwise the drawn box. */
     public static void panel(ResourceLocation loc, int texW, int texH, int corner, double x, double y, double w,

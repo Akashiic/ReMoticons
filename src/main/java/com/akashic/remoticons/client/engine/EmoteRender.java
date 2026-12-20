@@ -82,7 +82,8 @@ public final class EmoteRender {
     public void before(RenderPlayerEvent.Pre event) {
         EntityPlayer p = event.entityPlayer;
         ClientEngine engine = ClientEngine.INSTANCE;
-        Playing pl = engine.playing(p.getEntityId());
+        // after the world, a screen draws him (the inventory, the editor): there he may show the editor's preview
+        Playing pl = worldDrawn ? engine.inScreen(p.getEntityId()) : engine.playing(p.getEntityId());
         if (pl == null) return;
         EmoteDef def = engine.def(pl.emote);
         Animation a = pl.animation(def);

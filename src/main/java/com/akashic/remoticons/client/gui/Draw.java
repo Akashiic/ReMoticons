@@ -198,6 +198,26 @@ public final class Draw {
         chamfered(x0 + border, y0 + border, x1 - border, y1 - border, Math.max(0, c - border / 2), fillTop, fillBottom);
     }
 
+    /**
+     * A soft halo or shadow around a rounded card: rings that grow outwards, each fainter, with cut corners, so the
+     * edge
+     * fades instead of ending in a hard square (the HD cards have round corners).
+     */
+    public static void soft(double x0, double y0, double x1, double y1, double corner, double spread, int argb) {
+        int steps = 5;
+        for (int i = steps; i >= 1; i--) {
+            double e = spread * i / steps;
+            chamfered(
+                x0 - e,
+                y0 - e,
+                x1 + e,
+                y1 + e,
+                corner + e * 0.6,
+                fade(argb, 1.0 / steps),
+                fade(argb, 1.0 / steps));
+        }
+    }
+
     private static void chamfered(double x0, double y0, double x1, double y1, double c, int top, int bottom) {
         if (x1 <= x0 || y1 <= y0) return;
         beginFlat();
@@ -246,9 +266,9 @@ public final class Draw {
         Minecraft.getMinecraft()
             .getTextureManager()
             .bindTexture(loc);
-        // The art is painted smooth, at twice the GUI size: filter it smoothly when it is scaled.
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        // The art is painted smooth, at several times the GUI size: filtered smoothly, and shrunk through mipmaps
+        // so a 4x texture on a small GUI scale does not shimmer or look grainy.
+        smooth(loc);
         blend();
         GL11.glDisable(GL11.GL_ALPHA_TEST);
         Tessellator t = Tessellator.instance;
@@ -262,6 +282,30 @@ public final class Draw {
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
     }
 
+    private static final java.util.Set<ResourceLocation> MIPMAPPED = new java.util.HashSet<>();
+
+    /** Forgets which textures got mipmaps (a resource reload makes new ones). */
+    static void forgetMipmaps() {
+        MIPMAPPED.clear();
+    }
+
+    /** Linear filtering, with mipmaps made once per texture where the driver can make them. */
+    private static void smooth(ResourceLocation loc) {
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        if (MIPMAPPED.add(loc)) {
+            org.lwjgl.opengl.ContextCapabilities caps = org.lwjgl.opengl.GLContext.getCapabilities();
+            boolean made = true;
+            if (caps.OpenGL30) org.lwjgl.opengl.GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
+            else if (caps.GL_EXT_framebuffer_object)
+                org.lwjgl.opengl.EXTFramebufferObject.glGenerateMipmapEXT(GL11.GL_TEXTURE_2D);
+            else made = false;
+            GL11.glTexParameteri(
+                GL11.GL_TEXTURE_2D,
+                GL11.GL_TEXTURE_MIN_FILTER,
+                made ? GL11.GL_LINEAR_MIPMAP_LINEAR : GL11.GL_LINEAR);
+        }
+    }
+
     /**
      * A nine-slice texture over the rectangle: the corners ({@code corner} texture pixels, drawn {@code scale} screen
      * pixels per texture pixel) stay as they are, the edges and the middle stretch.
@@ -270,6 +314,14 @@ public final class Draw {
         double w, double h) {
         double c = Math.min(corner * scale, Math.min(w, h) / 2);
         double cu = (double) corner / texW, cv = (double) corner / texH;
+        // A file of another size than the one named here is high-definition art (ASSETS-HD.md): its corner is
+        // Ui.HD_DENSITY pixels a GUI unit, whatever the file's size, so a panel can be painted at its full size.
+        int[] file = Ui.size(loc);
+        if (file != null && (file[0] != texW || file[1] != texH) && file[0] > 0 && file[1] > 0) {
+            double px = corner * scale * Ui.HD_DENSITY;
+            cu = Math.min(0.5, px / file[0]);
+            cv = Math.min(0.5, px / file[1]);
+        }
         double[] xs = { x, x + c, x + w - c, x + w };
         double[] ys = { y, y + c, y + h - c, y + h };
         double[] us = { 0, cu, 1 - cu, 1 };
@@ -283,23 +335,64 @@ public final class Draw {
     /** Text centred on x, scaled down to fit {@code maxWidth} (never up). Returns the scale used. */
     public static float centeredText(FontRenderer font, String text, double x, double y, double maxWidth, int argb,
         boolean shadow) {
-        int w = font.getStringWidth(text);
-        float s = w > maxWidth && w > 0 ? (float) (maxWidth / w) : 1f;
+        return centeredLabel(font, HdFont.Face.TEXT, 1, text, x, y, maxWidth, argb, shadow);
+    }
+
+    /** Text in the display face (titles, tabs, buttons, emote names), centred and fitted like {@link #centeredText}. */
+    public static float centeredHeading(FontRenderer font, double size, String text, double x, double y,
+        double maxWidth, int argb, boolean shadow) {
+        return centeredLabel(font, HdFont.Face.DISPLAY, size, text, x, y, maxWidth, argb, shadow);
+    }
+
+    /**
+     * Text in a face at a size (1: the vanilla font's line), centred on x and scaled down to fit {@code maxWidth}
+     * (never up); {@code y} is the top of the line at size 1, the text grows from its middle. Returns the scale used.
+     */
+    public static float centeredLabel(FontRenderer font, HdFont.Face face, double size, String text, double x, double y,
+        double maxWidth, int argb, boolean shadow) {
+        double w = width(font, face, text) * size;
+        float s = (float) (w > maxWidth && w > 0 ? maxWidth / w * size : size);
         GL11.glPushMatrix();
-        GL11.glTranslated(x, y, 0);
+        GL11.glTranslated(x, y + HdFont.LINE / 2.0, 0);
         GL11.glScalef(s, s, 1);
-        text(font, text, -w / 2.0, 0, argb, shadow);
+        label(font, face, text, -width(font, face, text) / 2.0, -HdFont.LINE / 2.0, argb, shadow);
         GL11.glPopMatrix();
         return s;
     }
 
+    /** The text's width at size 1, in the face (or in the vanilla font when the face is not available). */
+    public static double width(FontRenderer font, HdFont.Face face, String text) {
+        HdFont f = HdFont.get(face);
+        return f != null ? f.width(text, 1) : font.getStringWidth(text);
+    }
+
+    /** {@link #width} in the text face. */
+    public static double width(FontRenderer font, String text) {
+        return width(font, HdFont.Face.TEXT, text);
+    }
+
     /**
-     * Text with {@link #alpha} applied. The font renderer treats an alpha under 4 as opaque, so nearly transparent
-     * text is not drawn at all.
+     * Text with {@link #alpha} applied, in the smooth text face ({@link HdFont}). Through the vanilla font, an alpha
+     * under 4 counts as opaque, so nearly transparent text is not drawn at all.
      */
     public static void text(FontRenderer font, String text, double x, double y, int argb, boolean shadow) {
+        label(font, HdFont.Face.TEXT, text, x, y, argb, shadow);
+    }
+
+    /** {@link #text} in the display face. */
+    public static void heading(FontRenderer font, String text, double x, double y, int argb, boolean shadow) {
+        label(font, HdFont.Face.DISPLAY, text, x, y, argb, shadow);
+    }
+
+    public static void label(FontRenderer font, HdFont.Face face, String text, double x, double y, int argb,
+        boolean shadow) {
         int a = (int) (((argb >>> 24) & 255) * alpha);
         if (a < 8) return;
+        HdFont f = HdFont.get(face);
+        if (f != null) {
+            f.draw(text, x, y, 1, a << 24 | (argb & 0xFFFFFF), shadow);
+            return;
+        }
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glPushMatrix();

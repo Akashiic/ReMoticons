@@ -21,6 +21,7 @@ import com.akashic.remoticons.anim.Particles;
 import com.akashic.remoticons.anim.Spring;
 import com.akashic.remoticons.client.Sfx;
 import com.akashic.remoticons.client.WheelConfig;
+import com.akashic.remoticons.client.engine.ClientEngine;
 import com.akashic.remoticons.emote.Emote;
 import com.akashic.remoticons.emote.EmoteRegistry;
 import com.akashic.remoticons.emote.EmoteSearch;
@@ -28,7 +29,12 @@ import com.akashic.remoticons.wheel.WheelGeometry;
 import com.akashic.remoticons.wheel.WheelLayout;
 
 /**
- * "Organizar emotes": the player's wheel on the left, their emotes on the right. An emote is dragged onto a slot (or
+ * "Organizar emotes", with two tabs. "Meus Emotes" (the first): the player's wheel on the left, the emotes he has on
+ * the right. "Emotes": every emote of the server on the right, the locked ones with a padlock, and on the left the
+ * player himself playing the one picked (a preview, drawn only here), its name and whether he has it.
+ *
+ * <p>
+ * On the wheel An emote is dragged onto a slot (or
  * clicked, then the slot clicked); a slot dragged onto another swaps them, dragged off the wheel or right-clicked
  * empties it. Nothing is kept until "Salvar".
  *
@@ -57,6 +63,18 @@ public class GuiEmoteEditor extends GuiScreen {
     private final double[] buttonLit = new double[3];
     private double searchLit;
     private double closingAt = -1;
+
+    /** The tabs. */
+    private static final int MINE = 0, ALL = 1;
+    private int tab = MINE;
+    private double tabSlide = MINE;
+    private final double[] tabLit = new double[2];
+    private double tabAt = openedAt;
+    /** The emote shown in the preview (the "Emotes" tab), and when it was picked. */
+    private String previewId;
+    private double previewAt;
+    private double previewLit;
+    private int tabY, tabH, previewBtnX, previewBtnY, previewBtnW, previewBtnH;
 
     // Layout, computed in initGui.
     private int px, py, pw, ph;
@@ -100,18 +118,24 @@ public class GuiEmoteEditor extends GuiScreen {
         wheelX = leftX + leftW / 2.0;
         wheelY = secY + 16 + (secH - 16) / 2.0;
 
+        tabY = secY + 5;
+        tabH = 17;
         String old = search == null ? "" : search.getText();
-        search = new GuiTextField(fontRendererObj, rightX + 22, secY + 21, rightW - 34, 12);
+        search = new GuiTextField(fontRendererObj, rightX + 22, secY + 30, rightW - 34, 12);
         search.setEnableBackgroundDrawing(false);
         search.setMaxStringLength(32);
         search.setTextColor(Ui.TEXT & 0xFFFFFF);
         search.setText(old);
 
         gridX = rightX + 6;
-        gridY = secY + 40;
+        gridY = secY + 48;
         gridH = secY + secH - 6 - gridY;
         tile = Math.max(24, (rightW - 12 - (COLUMNS - 1) * GAP) / COLUMNS);
         tile = Math.min(tile, Math.max(24, (gridH - GAP) / 2));
+        previewBtnW = Math.min(leftW - 40, 96);
+        previewBtnH = 17;
+        previewBtnX = leftX + (leftW - previewBtnW) / 2;
+        previewBtnY = secY + secH - previewBtnH - 8;
 
         footY = py + ph - footH - 4;
         buttonH = 18;
@@ -127,11 +151,39 @@ public class GuiEmoteEditor extends GuiScreen {
     @Override
     public void onGuiClosed() {
         Keyboard.enableRepeatEvents(false);
+        ClientEngine.INSTANCE.preview(null);
     }
 
     private List<Emote> shown() {
-        return EmoteSearch
-            .filter(EmoteRegistry.all(), search.getText(), e -> com.akashic.remoticons.client.Emotes.name(e));
+        List<Emote> base = EmoteRegistry.all();
+        if (tab == MINE) {
+            base = new java.util.ArrayList<>(base);
+            base.removeIf(e -> !ClientEngine.INSTANCE.owns(e.id()));
+        }
+        return EmoteSearch.filter(base, search.getText(), e -> com.akashic.remoticons.client.Emotes.name(e));
+    }
+
+    private void switchTab(int to) {
+        if (to == tab) return;
+        tab = to;
+        tabAt = Clock.now();
+        scroll = 0;
+        selectedId = null;
+        clampScroll();
+        cascadeAt = Clock.now() - 0.05;
+        Sfx.play(Sfx.EDITOR_PICKUP);
+        if (to == ALL && previewId == null) {
+            List<Emote> list = shown();
+            if (!list.isEmpty()) pickPreview(
+                list.get(0)
+                    .id());
+        }
+    }
+
+    private void pickPreview(String id) {
+        previewId = id;
+        previewAt = Clock.now();
+        ClientEngine.INSTANCE.preview(id);
     }
 
     private int visibleRows() {
@@ -171,6 +223,15 @@ public class GuiEmoteEditor extends GuiScreen {
             .hit(x - wheelX, y - wheelY, WheelRenderer.SLICE_INNER * wheelR, wheelR * 1.08, WheelLayout.SLOTS);
     }
 
+    /**
+     * The emote a slot shows: null when empty, and also when it holds an id this server does not have (kept for the
+     * servers that do, drawn empty): such a slot must not be dragged, cleared or hinted as if it showed something.
+     */
+    private String shownIn(int slot) {
+        String id = working.get(slot);
+        return id != null && EmoteRegistry.get(id) != null ? id : null;
+    }
+
     private static boolean in(int x, int y, double x0, double y0, double w, double h) {
         return x >= x0 && y >= y0 && x < x0 + w && y < y0 + h;
     }
@@ -200,9 +261,9 @@ public class GuiEmoteEditor extends GuiScreen {
         double visible = fadeIn * (1 - shut);
         if (closing()) mouseX = mouseY = -1000;
 
-        int over = slotAt(mouseX, mouseY);
+        int over = tab == MINE ? slotAt(mouseX, mouseY) : WheelGeometry.NONE;
         int drop = dragging && over >= 0 ? over : -1;
-        int lightSlot = dragging ? -1 : over >= 0 && (working.get(over) != null || selectedId != null) ? over : -1;
+        int lightSlot = dragging ? -1 : over >= 0 && (shownIn(over) != null || selectedId != null) ? over : -1;
         fx.update(now, dt, over, drop >= 0 ? -1 : lightSlot);
         ui.update(dt);
 
@@ -224,39 +285,46 @@ public class GuiEmoteEditor extends GuiScreen {
         double secIn = Ease.outCubic(Ease.progress(now, openedAt, 0.05, 0.3));
         GL11.glPushMatrix();
         GL11.glTranslated(-12 * (1 - secIn), 0, 0);
-        Ui.panel(Ui.SECTION, 64, 64, 16, leftX, secY, leftW, secH, 0xFFD9C08A, 0xFFF9F5EE, 0xFFF1EADD);
-        Draw.text(font, I18n.format("remoticons.editor.wheel"), leftX + 7, secY + 6, Ui.TEXT, false);
+        double previewIn = Ease.outCubic(Ease.clamp01((now - tabAt) / 0.25));
+        if (tab == MINE) {
+            Ui.panel(Ui.SECTION, 64, 64, 16, leftX, secY, leftW, secH, 0xFFD9C08A, 0xFFF9F5EE, 0xFFF1EADD);
+            Draw.heading(font, I18n.format("remoticons.editor.wheel"), leftX + 7, secY + 6, Ui.TEXT, false);
+        } else {
+            previewPanel(font, now, dt, mouseX, mouseY, previewIn);
+        }
         GL11.glPopMatrix();
         GL11.glPushMatrix();
         GL11.glTranslated(12 * (1 - secIn), 0, 0);
         Ui.panel(Ui.SECTION, 64, 64, 16, rightX, secY, rightW, secH, 0xFFD9C08A, 0xFFF9F5EE, 0xFFF1EADD);
-        Draw.text(font, I18n.format("remoticons.editor.emotes"), rightX + 7, secY + 6, Ui.TEXT, false);
+        tabs(font, now, dt, mouseX, mouseY);
         GL11.glPopMatrix();
 
-        // The wheel spins in.
-        double wk = Ease.clamp01((t - 0.06) / 0.4);
-        GL11.glPushMatrix();
-        GL11.glTranslated(wheelX, wheelY, 0);
-        double ws = Ease.lerp(0.6, 1, Ease.outBack(wk));
-        GL11.glScaled(ws, ws, 1);
-        GL11.glRotated(-35 * (1 - Ease.outCubic(wk)), 0, 0, 1);
-        GL11.glTranslated(-wheelX, -wheelY, 0);
-        float keep = Draw.alpha;
-        Draw.alpha = (float) (keep * Ease.outCubic(wk * 2));
-        WheelRenderer.draw(
-            wheelX,
-            wheelY,
-            wheelR,
-            working,
-            fx,
-            drop,
-            dragging ? pressedSlot : -1,
-            WheelRenderer.Center.PLAYER,
-            mc.thePlayer,
-            mouseX,
-            mouseY);
-        Draw.alpha = keep;
-        GL11.glPopMatrix();
+        // The wheel spins in (on its tab).
+        double wk = tab == MINE ? Ease.clamp01(Math.min(t - 0.06, now - tabAt) / 0.4) : 0;
+        if (wk > 0) {
+            GL11.glPushMatrix();
+            GL11.glTranslated(wheelX, wheelY, 0);
+            double ws = Ease.lerp(0.6, 1, Ease.outBack(wk));
+            GL11.glScaled(ws, ws, 1);
+            GL11.glRotated(-35 * (1 - Ease.outCubic(wk)), 0, 0, 1);
+            GL11.glTranslated(-wheelX, -wheelY, 0);
+            float keep = Draw.alpha;
+            Draw.alpha = (float) (keep * Ease.outCubic(wk * 2));
+            WheelRenderer.draw(
+                wheelX,
+                wheelY,
+                wheelR,
+                working,
+                fx,
+                drop,
+                dragging ? pressedSlot : -1,
+                WheelRenderer.Center.PLAYER,
+                mc.thePlayer,
+                mouseX,
+                mouseY);
+            Draw.alpha = keep;
+            GL11.glPopMatrix();
+        }
 
         searchBox(font, now, dt);
         grid(now, dt, mouseX, mouseY);
@@ -302,7 +370,7 @@ public class GuiEmoteEditor extends GuiScreen {
                 GL11.glRotated(lean, 0, 0, 1);
                 double lift = 1.08;
                 GL11.glScaled(lift, lift, 1);
-                Draw.rect(-g / 2.0 + 3, -g / 2.0 + 5, g / 2.0 + 3, g / 2.0 + 5, 0x40000000);
+                Draw.soft(-g / 2.0 + 2, -g / 2.0 + 5, g / 2.0 - 2, g / 2.0 + 4, 5, 4, 0x50000000);
                 drawTile(e, -g / 2, -g / 2, g, 1, 1, false, now);
                 GL11.glPopMatrix();
             }
@@ -315,13 +383,17 @@ public class GuiEmoteEditor extends GuiScreen {
         double ty = py + 4 + titleH / 2.0;
         double tin = Ease.outCubic(Ease.progress(now, openedAt, 0.1, 0.35));
         sparkle(px + 13, ty, 4 * (0.8 + 0.2 * Math.sin(now * 3)));
-        Draw.text(
+        GL11.glPushMatrix();
+        GL11.glTranslated(px + 22 - 8 * (1 - tin), py + 4 + titleH / 2.0, 0);
+        GL11.glScaled(1.3, 1.3, 1);
+        Draw.heading(
             font,
             I18n.format("remoticons.editor.title"),
-            px + 22 - 8 * (1 - tin),
-            py + 4 + (titleH - 8) / 2,
+            0,
+            -HdFont.LINE / 2.0,
             Draw.fade(Ui.TEXT_LIGHT, tin),
             true);
+        GL11.glPopMatrix();
         double moonX = px + pw * 0.62;
         // Light behind the moon, breathing; rays turning slowly.
         Draw.additive(true);
@@ -372,7 +444,7 @@ public class GuiEmoteEditor extends GuiScreen {
     }
 
     private void searchBox(FontRenderer font, double now, double dt) {
-        int sx = rightX + 6, sy = secY + 18, sw = rightW - 12, sh = 16;
+        int sx = rightX + 6, sy = secY + 26, sw = rightW - 12, sh = 16;
         searchLit = Ease.approach(searchLit, search.isFocused() ? 1 : 0, 12, dt);
         if (searchLit > 0.01) {
             Draw.additive(true);
@@ -402,10 +474,172 @@ public class GuiEmoteEditor extends GuiScreen {
             .isEmpty() && !search.isFocused()) {
             Draw.text(font, I18n.format("remoticons.editor.search"), sx + 18, sy + 4, Ui.TEXT_MUTED, false);
         }
-        if (Draw.alpha > 0.5f) search.drawTextBox();
+        // the field's own text is the pixel font: its text and caret are drawn here instead
+        String typed = search.getText();
+        Draw.text(font, typed, sx + 18, sy + 4, Ui.TEXT, false);
+        if (search.isFocused() && (now * 2) % 2 < 1.2) {
+            double cx = sx + 18
+                + Draw.width(font, typed.substring(0, Math.min(typed.length(), search.getCursorPosition())));
+            Draw.rect(cx, sy + 3, cx + 0.8, sy + 13, Ui.TEXT);
+        }
+    }
+
+    /** "Meus Emotes" and "Emotes", at the top of the right section; the dark one is the open tab. */
+    private void tabs(FontRenderer font, double now, double dt, int mouseX, int mouseY) {
+        int tx = rightX + 6, tw = (rightW - 12) / 2;
+        tabSlide = Ease.approach(tabSlide, tab, 14, dt);
+        String[] labels = { I18n.format("remoticons.editor.tab_mine"), I18n.format("remoticons.editor.tab_all") };
+        for (int i = 0; i < 2; i++) {
+            int x = tx + i * tw;
+            boolean hov = in(mouseX, mouseY, x, tabY, tw, tabH) && tab != i;
+            tabLit[i] = Ease.approach(tabLit[i], hov ? 1 : 0, 14, dt);
+            Ui.panel(Ui.TAB, 96, 32, 12, x, tabY, tw, tabH, 0xFFCFB57A, Ui.CREAM, Ui.CREAM_DARK);
+            if (tabLit[i] > 0.01) {
+                float keep = Draw.alpha;
+                Draw.alpha = (float) (keep * tabLit[i]);
+                if (Ui.has(Ui.TAB_HOVER)) Draw.nineSlice(Ui.TAB_HOVER, 96, 32, 12, Ui.TEX_SCALE, x, tabY, tw, tabH);
+                else Draw.box(x, tabY, x + tw, tabY + tabH, 1, Ui.GOLD, 0, 0);
+                Draw.alpha = keep;
+            }
+        }
+        // the dark tab slides between the two
+        double ax = tx + tabSlide * tw;
+        Ui.panel(Ui.TAB_ACTIVE, 96, 32, 12, ax, tabY, tw, tabH, Ui.GOLD, Ui.NAVY_LIGHT, Ui.NAVY);
+        for (int i = 0; i < 2; i++) {
+            double on = 1 - Math.min(1, Math.abs(tabSlide - i));
+            int col = Draw.lerp(Ui.TEXT, Ui.TEXT_LIGHT, on);
+            Draw.centeredHeading(
+                font,
+                1.05,
+                labels[i],
+                tx + i * tw + tw / 2.0,
+                tabY + (tabH - 9) / 2.0 + 0.5,
+                tw - 10,
+                col,
+                false);
+        }
+    }
+
+    /** The "Emotes" tab's left side: the player playing the picked emote, its name, locked or not, and a replay. */
+    private void previewPanel(FontRenderer font, double now, double dt, int mouseX, int mouseY, double in) {
+        if (Ui.has(Ui.PREVIEW)) Draw.nineSlice(Ui.PREVIEW, 128, 128, 24, Ui.TEX_SCALE, leftX, secY, leftW, secH);
+        else {
+            Draw.box(leftX, secY, leftX + leftW, secY + secH, 1.5, Ui.GOLD, Ui.NAVY_LIGHT, Ui.NAVY);
+            // a few still stars on the night
+            Random r = new Random(7);
+            for (int k = 0; k < 14; k++) {
+                double sx = leftX + 6 + r.nextDouble() * (leftW - 12), sy = secY + 6 + r.nextDouble() * (secH * 0.55);
+                double tw = 0.6 + 0.4 * Math.sin(now * (1 + r.nextDouble() * 2) + k);
+                Draw.sparkle(sx, sy, (1 + r.nextDouble() * 2) * tw, Draw.fade(0xFFFFE7A3, 0.5 + 0.4 * tw));
+            }
+        }
+        Emote e = previewId == null ? null : EmoteRegistry.get(previewId);
+        double cx = leftX + leftW / 2.0;
+        int feet = (int) (secY + secH * 0.62);
+        // the stage under the feet: a gold ring of light
+        Draw.additive(true);
+        if (Ui.has(Ui.PREVIEW_STAGE)) Draw.texture(Ui.PREVIEW_STAGE, cx - 40, feet - 8, 80, 16);
+        else {
+            GL11.glPushMatrix();
+            GL11.glTranslated(cx, feet, 0);
+            GL11.glScaled(1, 0.22, 1);
+            Draw.glowRing(0, 0, 26, 36, Draw.fade(0xFFFFD86B, 0.55 + 0.1 * Math.sin(now * 2)));
+            Draw.ring(0, 0, 33, 35, Draw.fade(0xFFFFE7A3, 0.9));
+            Draw.ring(0, 0, 18, 19.5, Draw.fade(0xFF8FE0FF, 0.6));
+            GL11.glPopMatrix();
+        }
+        Draw.additive(false);
+        if (mc.thePlayer != null && in > 0.2) {
+            int scale = (int) Math.max(12, Math.min(secH * 0.25, leftW * 0.32));
+            // facing the viewer, not the mouse: the emote reads best from the front
+            WheelRenderer.drawPlayer(cx, feet, scale, mc.thePlayer, (int) cx, (int) (feet - scale * 1.62));
+        }
+        if (e == null) {
+            Draw.centeredText(
+                font,
+                I18n.format("remoticons.editor.pick"),
+                cx,
+                feet + 14,
+                leftW - 12,
+                Ui.TEXT_LIGHT,
+                false);
+            return;
+        }
+        boolean owns = ClientEngine.INSTANCE.owns(e.id());
+        double pop = Ease.outBack(Ease.clamp01((now - previewAt) / 0.3));
+        GL11.glPushMatrix();
+        GL11.glTranslated(cx, feet + 18, 0);
+        GL11.glScaled(pop, pop, 1);
+        Draw.centeredHeading(
+            font,
+            1.6,
+            com.akashic.remoticons.client.Emotes.name(e),
+            0,
+            -HdFont.LINE / 2.0,
+            leftW - 16,
+            Ui.TEXT_LIGHT,
+            true);
+        GL11.glPopMatrix();
+        // status: a lock and "Bloqueado" (or "Desbloqueado"), between two thin gold lines
+        String status = I18n.format(owns ? "remoticons.editor.unlocked" : "remoticons.editor.locked");
+        if (e.players() > 1) status += "  ·  " + I18n.format("remoticons.editor.players", e.players());
+        double sw = Draw.width(font, status), sy = feet + 31;
+        double lw = 9;
+        double startX = cx - (sw + lw + 4) / 2;
+        if (owns) {
+            if (Ui.has(Ui.UNLOCKED)) Draw.texture(Ui.UNLOCKED, startX, sy - 1, lw, lw * 1.2);
+            else Draw.sparkle(startX + lw / 2, sy + 4, 4, Ui.GOLD);
+        } else Ui.lock(startX, sy - 1, lw);
+        Draw.text(font, status, startX + lw + 4, sy + 1, owns ? 0xFFFFE7A3 : Ui.TEXT_LIGHT, false);
+        double l0 = Math.max(leftX + 8, startX - 30);
+        if (Ui.has(Ui.STATUS_LINE)) {
+            Draw.texture(Ui.STATUS_LINE, l0, sy + 3, startX - 4 - l0, 3);
+            Draw.texture(Ui.STATUS_LINE, startX + sw + lw + 8, sy + 3, startX - 4 - l0, 3, 1, 0, 0, 1);
+        } else {
+            Draw.line(l0, sy + 4.5, startX - 4, sy + 4.5, 0.8, Ui.GOLD);
+            Draw.line(startX + sw + lw + 8, sy + 4.5, startX + sw + lw + 8 + (startX - 4 - l0), sy + 4.5, 0.8, Ui.GOLD);
+        }
+        // "Ver prévia": plays it again from the start
+        boolean hov = in(mouseX, mouseY, previewBtnX, previewBtnY, previewBtnW, previewBtnH);
+        if (hov && previewLit < 0.05 && !closing()) Sfx.editorHover();
+        previewLit = Ease.approach(previewLit, hov ? 1 : 0, 14, dt);
+        double bx = previewBtnX, by = previewBtnY - previewLit;
+        if (previewLit > 0.01) {
+            Draw.additive(true);
+            Draw.box(
+                bx - 2,
+                by - 2,
+                bx + previewBtnW + 2,
+                by + previewBtnH + 2,
+                2,
+                Draw.fade(0xFFFFE08A, 0.3 * previewLit),
+                0,
+                0);
+            Draw.additive(false);
+        }
+        Ui.panel(Ui.BUTTON_DARK, 96, 32, 12, bx, by, previewBtnW, previewBtnH, Ui.GOLD, Ui.NAVY_LIGHT, Ui.NAVY);
+        if (previewLit > 0.01 && Ui.has(Ui.BUTTON_DARK_HOVER)) {
+            float keep = Draw.alpha;
+            Draw.alpha = (float) (keep * previewLit);
+            Draw.nineSlice(Ui.BUTTON_DARK_HOVER, 96, 32, 12, Ui.TEX_SCALE, bx, by, previewBtnW, previewBtnH);
+            Draw.alpha = keep;
+        }
+        String label = ClientEngine.INSTANCE.ready(e.id()) ? I18n.format("remoticons.editor.preview")
+            : I18n.format("remoticons.editor.loading");
+        Draw.centeredHeading(
+            font,
+            1.05,
+            label,
+            bx + previewBtnW / 2.0,
+            by + (previewBtnH - 9) / 2.0 + 0.5,
+            previewBtnW - 8,
+            Ui.TEXT_LIGHT,
+            false);
     }
 
     private void grid(double now, double dt, int mouseX, int mouseY) {
+        // the list can shrink with the screen open (an emote locked again, a new catalog): keep the scroll inside it
+        clampScroll();
         List<Emote> list = shown();
         int cols = columnsShown(), rows = visibleRows();
         int left = gridLeft();
@@ -425,11 +659,13 @@ public class GuiEmoteEditor extends GuiScreen {
             if (hov && lit < 0.05) shineAt.put(e.id(), now);
             lit = Ease.approach(lit, target, 16, dt);
             tileLit.put(e.id(), lit);
-            boolean selected = e.id()
-                .equals(selectedId)
-                || dragging && pressedSlot < 0
-                    && e.id()
-                        .equals(pressedId);
+            boolean selected = tab == ALL ? e.id()
+                .equals(previewId)
+                : e.id()
+                    .equals(selectedId)
+                    || dragging && pressedSlot < 0
+                        && e.id()
+                            .equals(pressedId);
             // Falling into place, one after another.
             double k = Ease.progress(now, cascadeAt, (r * cols + c) * 0.035, 0.32);
             if (k <= 0) continue;
@@ -440,9 +676,23 @@ public class GuiEmoteEditor extends GuiScreen {
             GL11.glTranslated(tx + tile / 2.0, ty + tile / 2.0 - 10 * (1 - Ease.outCubic(k)) - 2 * lit, 0);
             double sc = Ease.lerp(0.6, 1, drop) * (1 + 0.06 * lit);
             GL11.glScaled(sc, sc, 1);
-            if (lit > 0.02)
-                Draw.rect(-tile / 2.0 + 2, -tile / 2.0 + 4, tile / 2.0 + 2, tile / 2.0 + 4, Draw.fade(0x40000000, lit));
-            drawTile(e, -tile / 2, -tile / 2, tile, selected ? 1 : 0, lit, working.indexOf(e.id()) >= 0, now);
+            if (lit > 0.02) Draw.soft(
+                -tile / 2.0 + 2,
+                -tile / 2.0 + 4,
+                tile / 2.0 - 2,
+                tile / 2.0 + 3,
+                5,
+                3,
+                Draw.fade(0x48000000, lit));
+            drawTile(
+                e,
+                -tile / 2,
+                -tile / 2,
+                tile,
+                selected ? 1 : 0,
+                lit,
+                tab == MINE && working.indexOf(e.id()) >= 0,
+                now);
             GL11.glPopMatrix();
             Draw.alpha = keep;
             // A diagonal shine crossing the card when the mouse arrives.
@@ -469,7 +719,11 @@ public class GuiEmoteEditor extends GuiScreen {
         if (list.isEmpty()) {
             Draw.centeredText(
                 fontRendererObj,
-                I18n.format("remoticons.editor.none"),
+                I18n.format(
+                    tab == MINE && EmoteRegistry.all()
+                        .size() > 0
+                        && search.getText()
+                            .isEmpty() ? "remoticons.editor.none_mine" : "remoticons.editor.none"),
                 rightX + rightW / 2.0,
                 gridY + 10,
                 rightW - 12,
@@ -478,11 +732,13 @@ public class GuiEmoteEditor extends GuiScreen {
         }
         int totalRows = (list.size() + cols - 1) / cols;
         if (totalRows > rows) {
-            int bx = rightX + rightW - 5;
-            Draw.rect(bx, gridY, bx + 2, gridY + gridH, 0x40000000);
-            double h = gridH * (double) rows / totalRows;
+            int bx = rightX + rightW - 6;
+            double h = Math.max(12, gridH * (double) rows / totalRows);
             double y = gridY + (gridH - h) * scroll / (totalRows - rows);
-            Draw.rect(bx, y, bx + 2, y + h, Ui.GOLD);
+            if (Ui.has(Ui.SCROLL_TRACK)) Draw.nineSlice(Ui.SCROLL_TRACK, 16, 64, 8, Ui.TEX_SCALE, bx, gridY, 4, gridH);
+            else Draw.box(bx, gridY, bx + 4, gridY + gridH, 0.6, 0xFFCFB57A, Ui.NAVY, Ui.NAVY_LIGHT);
+            if (Ui.has(Ui.SCROLL_THUMB)) Draw.nineSlice(Ui.SCROLL_THUMB, 16, 64, 8, Ui.TEX_SCALE, bx - 1, y, 6, h);
+            else Draw.box(bx - 1, y, bx + 5, y + h, 0.6, Ui.GOLD_DARK, 0xFFFFE08A, Ui.GOLD);
         }
     }
 
@@ -498,8 +754,9 @@ public class GuiEmoteEditor extends GuiScreen {
             Draw.box(px + 12, fy, px + 21, fy + 14, 1, Ui.TEXT, Ui.CREAM, Ui.CREAM);
             Draw.line(px + 16.5, fy + 1, px + 16.5, fy + 5, 1, Ui.TEXT);
         }
-        String hint = over >= 0 && working.get(over) != null && !dragging ? "remoticons.editor.hint_slot"
-            : selectedId != null ? "remoticons.editor.hint_selected" : "remoticons.editor.hint";
+        String hint = tab == ALL ? "remoticons.editor.hint_all"
+            : over >= 0 && shownIn(over) != null && !dragging ? "remoticons.editor.hint_slot"
+                : selectedId != null ? "remoticons.editor.hint_selected" : "remoticons.editor.hint";
         Draw.text(font, I18n.format(hint), px + 28, fy + 3, Ui.TEXT, false);
         button(0, I18n.format("remoticons.editor.cancel"), cancelX, fy - 2, false, mouseX, mouseY, now, dt);
         button(1, I18n.format("remoticons.editor.save"), saveX, fy - 2, true, mouseX, mouseY, now, dt);
@@ -516,7 +773,7 @@ public class GuiEmoteEditor extends GuiScreen {
         if (selected > 0) {
             double pulse = 0.5 + 0.5 * Math.sin(time * 5);
             Draw.additive(true);
-            Draw.box(x - 3, y - 3, x + size + 3, y + size + 3, 3, Draw.fade(0xFFFFE08A, 0.25 + 0.25 * pulse), 0, 0);
+            Draw.soft(x + 1, y + 1, x + size - 1, y + size - 1, 5, 4, Draw.fade(0xFFFFE08A, 0.35 + 0.3 * pulse));
             Draw.additive(false);
             // Two sparkles circling the chosen card.
             for (int k = 0; k < 2; k++) {
@@ -537,17 +794,22 @@ public class GuiEmoteEditor extends GuiScreen {
             Draw.nineSlice(Ui.TILE_HOVER, 64, 64, 12, Ui.TEX_SCALE, x, y, size, size);
             Draw.alpha = keep;
         }
+        boolean locked = tab == ALL && !ClientEngine.INSTANCE.owns(e.id());
+        if (locked && Ui.has(Ui.TILE_LOCKED))
+            Draw.nineSlice(Ui.TILE_LOCKED, 64, 64, 12, Ui.TEX_SCALE, x, y, size, size);
         double icon = size * 0.52;
         double bob = hovered * Math.sin(time * 6) * 0.8;
-        EmoteIcons.draw(e, x + (size - icon) / 2, y + size * 0.1 + bob, icon, Ui.TEXT);
-        Draw.centeredText(
+        EmoteIcons.draw(e, x + (size - icon) / 2, y + size * 0.1 + bob, icon, locked ? 0xFF2B2F3F : Ui.TEXT);
+        Draw.centeredHeading(
             fontRendererObj,
+            1,
             com.akashic.remoticons.client.Emotes.name(e),
             x + size / 2.0,
             y + size * 0.68,
             size - 4,
             Ui.TEXT,
             false);
+        if (locked) Ui.lock(x + size - size * 0.27, y + size * 0.05, size * 0.2);
         if (onWheel) {
             Draw.additive(true);
             Draw.glow(x + size - 5, y + 5, 4, Draw.fade(0xFFFFE08A, 0.5));
@@ -583,7 +845,7 @@ public class GuiEmoteEditor extends GuiScreen {
             Draw.nineSlice(hover, 96, 32, 12, Ui.TEX_SCALE, bx, by, buttonW, buttonH);
             Draw.alpha = keep;
         }
-        Draw.centeredText(fontRendererObj, label, 0, -4, buttonW - 6, dark ? Ui.TEXT_LIGHT : Ui.TEXT, false);
+        Draw.centeredHeading(fontRendererObj, 1.05, label, 0, -4.5, buttonW - 6, dark ? Ui.TEXT_LIGHT : Ui.TEXT, false);
         GL11.glPopMatrix();
     }
 
@@ -593,9 +855,40 @@ public class GuiEmoteEditor extends GuiScreen {
     protected void mouseClicked(int x, int y, int button) {
         if (closing()) return;
         search.mouseClicked(x, y, button);
+        int tw = (rightW - 12) / 2;
+        if (button == 0 && in(x, y, rightX + 6, tabY, 2 * tw, tabH)) {
+            switchTab(x < rightX + 6 + tw ? MINE : ALL);
+            return;
+        }
+        if (tab == ALL) {
+            if (button != 0) return;
+            if (in(x, y, closeX, closeY, closeS, closeS) || in(x, y, cancelX, footY + 4, buttonW, buttonH)) {
+                close(false);
+                return;
+            }
+            if (in(x, y, saveX, footY + 4, buttonW, buttonH)) {
+                close(true);
+                return;
+            }
+            if (previewId != null && in(x, y, previewBtnX, previewBtnY, previewBtnW, previewBtnH)) {
+                pickPreview(previewId);
+                Sfx.play(Sfx.EDITOR_DROP);
+                return;
+            }
+            int t = tileAt(x, y);
+            if (t >= 0) {
+                String id = shown().get(t)
+                    .id();
+                if (!id.equals(previewId)) {
+                    pickPreview(id);
+                    Sfx.play(Sfx.EDITOR_PICKUP);
+                }
+            }
+            return;
+        }
         if (button == 1) {
             int s = slotAt(x, y);
-            if (s >= 0 && working.get(s) != null) {
+            if (s >= 0 && shownIn(s) != null) {
                 working.clear(s);
                 fx.poof(s);
                 Sfx.play(Sfx.EDITOR_REMOVE);
@@ -639,7 +932,7 @@ public class GuiEmoteEditor extends GuiScreen {
             int s = slotAt(x, y);
             if (s >= 0) {
                 pressedSlot = s;
-                pressedId = working.get(s);
+                pressedId = shownIn(s);
             } else {
                 selectedId = null;
                 return;
@@ -652,7 +945,8 @@ public class GuiEmoteEditor extends GuiScreen {
 
     @Override
     protected void mouseClickMove(int x, int y, int button, long since) {
-        if (button == 0 && pressedId != null
+        if (button == 0 && tab == MINE
+            && pressedId != null
             && !dragging
             && Math.abs(x - pressX) + Math.abs(y - pressY) > DRAG_THRESHOLD) {
             dragging = true;
@@ -681,6 +975,8 @@ public class GuiEmoteEditor extends GuiScreen {
                 } else {
                     Sfx.play(Sfx.EDITOR_INVALID); // let go on the centre: the emote stays where it was
                 }
+            } else if (s >= 0 && !ClientEngine.INSTANCE.owns(pressedId)) {
+                Sfx.play(Sfx.EDITOR_INVALID); // locked while it was being dragged (an admin took it back)
             } else if (s >= 0) {
                 int was = working.indexOf(pressedId);
                 working.set(s, pressedId);
@@ -694,6 +990,9 @@ public class GuiEmoteEditor extends GuiScreen {
             // A click on a tile picks it; a click on the same tile again lets it go.
             selectedId = pressedId.equals(selectedId) ? null : pressedId;
             if (selectedId != null) Sfx.play(Sfx.EDITOR_PICKUP);
+        } else if (pressedSlot >= 0 && selectedId != null && !ClientEngine.INSTANCE.owns(selectedId)) {
+            Sfx.play(Sfx.EDITOR_INVALID); // locked since it was picked
+            selectedId = null;
         } else if (pressedSlot >= 0 && selectedId != null) {
             working.set(pressedSlot, selectedId);
             fx.pop(pressedSlot);

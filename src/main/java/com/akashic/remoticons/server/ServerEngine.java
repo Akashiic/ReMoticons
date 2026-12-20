@@ -27,7 +27,9 @@ import com.akashic.remoticons.engine.EmoteLibrary;
 import com.akashic.remoticons.engine.Placement;
 import com.akashic.remoticons.engine.Seal;
 import com.akashic.remoticons.engine.Sessions;
+import com.akashic.remoticons.engine.Unlocks;
 import com.akashic.remoticons.engine.Wire;
+import com.mojang.authlib.GameProfile;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -49,6 +51,7 @@ public final class ServerEngine {
     private final File folder;
     private EmoteLibrary library = EmoteLibrary.empty();
     private final Sessions sessions = new Sessions(ServerConfig.RULES);
+    private final UnlockStore unlocks;
     /** Players whose client said hello, by UUID (the entity id changes on respawn). */
     private final Map<UUID, Client> clients = new HashMap<>();
     /** Keys agreed with each player since he joined: a key costs the server some milliseconds, so they are few. */
@@ -77,6 +80,8 @@ public final class ServerEngine {
         long queuedBytes;
         /** When it was last sent the catalog in answer to a hello. */
         long catalogTick = Long.MIN_VALUE;
+        /** What it was last told it may use (null: nothing yet). */
+        Wire.Owned owned;
 
         Client(byte[] clientKey, Seal.Half half, Seal.Key key) {
             this.clientKey = clientKey;
@@ -92,6 +97,7 @@ public final class ServerEngine {
     private ServerEngine(MinecraftServer server) {
         this.server = server;
         this.folder = server.getFile(ServerConfig.folder);
+        this.unlocks = new UnlockStore(server.getFile(ServerConfig.unlocksFile));
     }
 
     /** The engine of the running server, or null. */
@@ -126,6 +132,8 @@ public final class ServerEngine {
             c.queued.clear();
             c.queuedBytes = 0;
             send(p, c.catalog(library));
+            c.owned = null;
+            owned(p, c);
         }
         return library;
     }
@@ -291,10 +299,19 @@ public final class ServerEngine {
             }
         } else if (m instanceof Wire.Use) {
             EmoteLibrary.Loaded l = library.get(((Wire.Use) m).emote);
+            if (l != null && !mayUse(p, l.def.id())) {
+                send(p, new Wire.Notice("locked", l.def.id()));
+                return;
+            }
             sessions.use(actor(p), l == null ? null : l.def, tick, effects);
         } else if (m instanceof Wire.StopMine) {
             sessions.stop(e, effects);
         } else if (m instanceof Wire.Join) {
+            Sessions.Session s = sessions.of(((Wire.Join) m).entity);
+            if (ServerConfig.joinNeedsUnlock && s != null && !mayUse(p, s.emote.id())) {
+                send(p, new Wire.Notice("locked", s.emote.id()));
+                return;
+            }
             sessions.join(actor(p), ((Wire.Join) m).entity, world, tick, effects);
         }
     }
@@ -320,6 +337,8 @@ public final class ServerEngine {
             if (tick - old.catalogTick < 100) return;
             old.catalogTick = tick;
             send(p, old.catalog(library));
+            old.owned = null;
+            owned(p, old);
             return;
         }
         int n = handshakes.getOrDefault(id, 0);
@@ -338,6 +357,137 @@ public final class ServerEngine {
         c.catalogTick = tick;
         clients.put(id, c); // a client that starts over gets everyone's emotes again (its told list is empty)
         send(p, c.catalog(library));
+        owned(p, c);
+    }
+
+    // -- who may use what ----------------------------------------------------------------------------------------
+
+    /** Operators (and the owner of a singleplayer world) use every emote. */
+    boolean isOp(EntityPlayerMP p) {
+        if (server.isSinglePlayer() && p.getCommandSenderName()
+            .equals(server.getServerOwner())) return true;
+        return server.getConfigurationManager()
+            .func_152596_g(p.getGameProfile());
+    }
+
+    private boolean hasAll(EntityPlayerMP p, Unlocks u) {
+        return !ServerConfig.locked || isOp(p)
+            || u.hasAll(p.getUniqueID())
+            || BukkitPerms.has(p.getUniqueID(), "remoticons.todos");
+    }
+
+    private static boolean holds(EntityPlayerMP p, Unlocks u, String emote) {
+        return u.has(p.getUniqueID(), emote) || BukkitPerms.has(p.getUniqueID(), "remoticons.emote." + emote);
+    }
+
+    /** Whether the player may start this emote. */
+    boolean mayUse(EntityPlayerMP p, String emote) {
+        Unlocks u = unlocks.get();
+        return hasAll(p, u) || holds(p, u, emote);
+    }
+
+    /** What the player may use, of this catalog (the file and "all" looked at once, not once an emote). */
+    private Wire.Owned ownedBy(EntityPlayerMP p) {
+        Unlocks u = unlocks.get();
+        if (hasAll(p, u)) return new Wire.Owned(true, new ArrayList<>());
+        List<String> ids = new ArrayList<>();
+        for (String id : library.emotes()
+            .keySet()) if (holds(p, u, id)) ids.add(id);
+        return new Wire.Owned(false, ids);
+    }
+
+    /** Tells the client what it may use, if that changed since it was last told. */
+    private void owned(EntityPlayerMP p, Client c) {
+        Wire.Owned now = ownedBy(p);
+        Wire.Owned was = c.owned;
+        if (was != null && was.all == now.all && was.ids.equals(now.ids)) return;
+        c.owned = now;
+        send(p, now);
+    }
+
+    /** Tells an online player what he may use now (after a command changed it). */
+    void refresh(UUID player) {
+        for (Object o : server.getConfigurationManager().playerEntityList) {
+            EntityPlayerMP p = (EntityPlayerMP) o;
+            Client c = clients.get(p.getUniqueID());
+            if (c != null && p.getUniqueID()
+                .equals(player)) owned(p, c);
+        }
+    }
+
+    /** The unlocks, for the commands: change them, then {@link #saveUnlocks()} and {@link #refresh}. */
+    public Unlocks unlocks() {
+        return unlocks.fresh();
+    }
+
+    /** Whether the unlocks file can be written now (false while it cannot be read: writing would erase it). */
+    public boolean unlocksWritable() {
+        return unlocks.writable();
+    }
+
+    /** Writes the unlocks; false when that failed (see the server log). */
+    public boolean saveUnlocks() {
+        return unlocks.save();
+    }
+
+    public File unlocksFile() {
+        return unlocks.file();
+    }
+
+    /**
+     * The player a command names: online by name, a UUID as it is, or a name some player had on this server (Forge's
+     * username cache, then the unlocks file). Never asks Mojang: Minecraft's own profile lookup does, on the server
+     * thread, and on an offline-mode backend (behind Velocity) it falls back to an offline UUID when Mojang does not
+     * answer, which would give the emote to nobody. Null when unknown, or when two players had that name.
+     */
+    public GameProfile profile(String arg) {
+        EntityPlayerMP online = server.getConfigurationManager()
+            .func_152612_a(arg);
+        if (online != null) return online.getGameProfile();
+        if (arg.length() == 36) {
+            try {
+                UUID id = UUID.fromString(arg);
+                if (id.toString()
+                    .equalsIgnoreCase(arg)) return new GameProfile(id, knownName(id));
+            } catch (IllegalArgumentException notAUuid) {
+                // a name, then
+            }
+        }
+        UUID found = null;
+        for (Map.Entry<UUID, String> e : net.minecraftforge.common.UsernameCache.getMap()
+            .entrySet()) {
+            if (!arg.equalsIgnoreCase(e.getValue())) continue;
+            if (found != null && !found.equals(e.getKey())) return null; // two players had that name
+            found = e.getKey();
+        }
+        if (found == null) for (Map.Entry<UUID, Unlocks.Entry> e : unlocks.get()
+            .players()
+            .entrySet()) {
+                if (!arg.equalsIgnoreCase(
+                    e.getValue()
+                        .name()))
+                    continue;
+                if (found != null && !found.equals(e.getKey())) return null;
+                found = e.getKey();
+            }
+        return found == null ? null : new GameProfile(found, knownName(found));
+    }
+
+    private String knownName(UUID id) {
+        String name = net.minecraftforge.common.UsernameCache.getLastKnownUsername(id);
+        if (name == null) {
+            Unlocks.Entry e = unlocks.get()
+                .players()
+                .get(id);
+            name = e == null ? "" : e.name();
+        }
+        return name == null || name.isEmpty() ? id.toString() : name;
+    }
+
+    /** Whether this player is an operator, for the command that shows what someone has. */
+    public boolean isOp(GameProfile profile) {
+        return server.getConfigurationManager()
+            .func_152596_g(profile);
     }
 
     // -- every tick ----------------------------------------------------------------------------------------------
@@ -356,6 +506,8 @@ public final class ServerEngine {
             }
             tell(viewer, c);
             upload(viewer, c);
+            // op status, permissions and the unlocks file can change without a command of ours: looked at every 5 s
+            if ((tick + viewer.getEntityId()) % 100 == 0) owned(viewer, c);
         }
     }
 

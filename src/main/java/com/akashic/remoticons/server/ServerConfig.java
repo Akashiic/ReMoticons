@@ -11,6 +11,11 @@ public final class ServerConfig {
 
     public static String folder = "remoticons/emotes_server";
     public static double viewRange = 96;
+    /** Emotes start locked: a player uses only the ones he was given (operators use all). */
+    public static boolean locked = true;
+    public static String unlocksFile = "remoticons/desbloqueios.txt";
+    /** Whoever joins someone's interaction emote must hold it too (by default only the one who starts it). */
+    public static boolean joinNeedsUnlock = false;
     public static final Sessions.Rules RULES = new Sessions.Rules();
 
     private ServerConfig() {}
@@ -25,6 +30,24 @@ public final class ServerConfig {
                 + "subfolders are read too.");
         viewRange = c.get("emotes", "viewRange", viewRange, "Players this close (blocks) see an emote.", 16, 512)
             .getDouble();
+        locked = c.getBoolean(
+            "locked",
+            "unlocks",
+            locked,
+            "Emotes start locked: each player uses only the ones given to him (/remoticons dar), operators use all. "
+                + "false: everyone uses every emote.");
+        unlocksFile = c.getString(
+            "file",
+            "unlocks",
+            unlocksFile,
+            "Where the unlocked emotes of each player are kept, from the server's own folder. Several servers may "
+                + "share one file (it is read again when another server changed it).");
+        joinNeedsUnlock = c.getBoolean(
+            "joinNeedsUnlock",
+            "unlocks",
+            joinNeedsUnlock,
+            "Whoever joins someone's interaction emote (holding the button) must have it unlocked too. false: only "
+                + "the one who starts it needs it.");
         RULES.joinRange = c
             .get(
                 "interaction",

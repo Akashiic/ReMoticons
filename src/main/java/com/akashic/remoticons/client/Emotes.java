@@ -15,6 +15,12 @@ public final class Emotes {
     /** Asks the server to play it (the server decides, and tells everyone near). */
     public static void play(Emote emote) {
         if (emote == null) return;
+        // a locked emote (or no engine on the server) is not played: use() only tells the player why, and no
+        // EmotePlayEvent says it was played
+        if (!ClientEngine.INSTANCE.owns(emote.id())) {
+            ClientEngine.INSTANCE.use(emote);
+            return;
+        }
         if (MinecraftForge.EVENT_BUS.post(new EmotePlayEvent(emote))) return;
         ClientEngine.INSTANCE.use(emote);
     }

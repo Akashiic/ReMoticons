@@ -283,23 +283,64 @@ public final class Draw {
     /** Text centred on x, scaled down to fit {@code maxWidth} (never up). Returns the scale used. */
     public static float centeredText(FontRenderer font, String text, double x, double y, double maxWidth, int argb,
         boolean shadow) {
-        int w = font.getStringWidth(text);
-        float s = w > maxWidth && w > 0 ? (float) (maxWidth / w) : 1f;
+        return centeredLabel(font, HdFont.Face.TEXT, 1, text, x, y, maxWidth, argb, shadow);
+    }
+
+    /** Text in the display face (titles, tabs, buttons, emote names), centred and fitted like {@link #centeredText}. */
+    public static float centeredHeading(FontRenderer font, double size, String text, double x, double y,
+        double maxWidth, int argb, boolean shadow) {
+        return centeredLabel(font, HdFont.Face.DISPLAY, size, text, x, y, maxWidth, argb, shadow);
+    }
+
+    /**
+     * Text in a face at a size (1: the vanilla font's line), centred on x and scaled down to fit {@code maxWidth}
+     * (never up); {@code y} is the top of the line at size 1, the text grows from its middle. Returns the scale used.
+     */
+    public static float centeredLabel(FontRenderer font, HdFont.Face face, double size, String text, double x, double y,
+        double maxWidth, int argb, boolean shadow) {
+        double w = width(font, face, text) * size;
+        float s = (float) (w > maxWidth && w > 0 ? maxWidth / w * size : size);
         GL11.glPushMatrix();
-        GL11.glTranslated(x, y, 0);
+        GL11.glTranslated(x, y + HdFont.LINE / 2.0, 0);
         GL11.glScalef(s, s, 1);
-        text(font, text, -w / 2.0, 0, argb, shadow);
+        label(font, face, text, -width(font, face, text) / 2.0, -HdFont.LINE / 2.0, argb, shadow);
         GL11.glPopMatrix();
         return s;
     }
 
+    /** The text's width at size 1, in the face (or in the vanilla font when the face is not available). */
+    public static double width(FontRenderer font, HdFont.Face face, String text) {
+        HdFont f = HdFont.get(face);
+        return f != null ? f.width(text, 1) : font.getStringWidth(text);
+    }
+
+    /** {@link #width} in the text face. */
+    public static double width(FontRenderer font, String text) {
+        return width(font, HdFont.Face.TEXT, text);
+    }
+
     /**
-     * Text with {@link #alpha} applied. The font renderer treats an alpha under 4 as opaque, so nearly transparent
-     * text is not drawn at all.
+     * Text with {@link #alpha} applied, in the smooth text face ({@link HdFont}). Through the vanilla font, an alpha
+     * under 4 counts as opaque, so nearly transparent text is not drawn at all.
      */
     public static void text(FontRenderer font, String text, double x, double y, int argb, boolean shadow) {
+        label(font, HdFont.Face.TEXT, text, x, y, argb, shadow);
+    }
+
+    /** {@link #text} in the display face. */
+    public static void heading(FontRenderer font, String text, double x, double y, int argb, boolean shadow) {
+        label(font, HdFont.Face.DISPLAY, text, x, y, argb, shadow);
+    }
+
+    public static void label(FontRenderer font, HdFont.Face face, String text, double x, double y, int argb,
+        boolean shadow) {
         int a = (int) (((argb >>> 24) & 255) * alpha);
         if (a < 8) return;
+        HdFont f = HdFont.get(face);
+        if (f != null) {
+            f.draw(text, x, y, 1, a << 24 | (argb & 0xFFFFFF), shadow);
+            return;
+        }
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glPushMatrix();

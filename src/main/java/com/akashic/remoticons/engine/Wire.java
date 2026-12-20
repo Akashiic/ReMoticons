@@ -15,7 +15,8 @@ import java.util.List;
  * Server to client: {@link Catalog} (the emotes of the server and the server's half of the connection's key, sent on
  * join and on reload), {@link Blob} (a piece of an emote file or icon the client asked for, sealed with the
  * connection's key, see {@link Seal}), {@link Play} (a player starts an emote, or waits in one), {@link Stop},
- * {@link Notice} (a short message for the player). Client to server: {@link Hello} (the client has ReMoticons and
+ * {@link Notice} (a short message for the player), {@link Owned} (which emotes of the catalog the player may use;
+ * protocol 4). Client to server: {@link Hello} (the client has ReMoticons and
  * sends its half of the key; until it says so the server sends it nothing), {@link Want} (files missing from its
  * cache), {@link Use}, {@link StopMine},
  * {@link Join} (holding the button over a player who waits in an interaction).
@@ -23,7 +24,7 @@ import java.util.List;
 public final class Wire {
 
     /** Raised when the two sides do not speak the same protocol; the server then sends nothing to that client. */
-    public static final int PROTOCOL = 3;
+    public static final int PROTOCOL = 4;
     /** The largest piece of a file in one {@link Blob}, before sealing. */
     public static final int BLOB_PIECE = 30_000;
     /** The largest file (an emote file or an icon) a client takes. */
@@ -38,7 +39,7 @@ public final class Wire {
 
     // -- server to client --------------------------------------------------------------------------------------------
 
-    public static final byte CATALOG = 1, BLOB = 2, PLAY = 3, STOP = 4, NOTICE = 5;
+    public static final byte CATALOG = 1, BLOB = 2, PLAY = 3, STOP = 4, NOTICE = 5, OWNED = 6;
     // -- client to server --------------------------------------------------------------------------------------------
     public static final byte HELLO = 1, WANT = 2, USE = 3, STOP_MINE = 4, JOIN = 5;
 
@@ -89,6 +90,29 @@ public final class Wire {
                 out.writeByte(e.roles);
                 out.writeBoolean(e.carry);
             }
+        }
+    }
+
+    /**
+     * The emotes of the catalog this player may use: every one ({@code all}: an operator, or a player given them all),
+     * or the ids listed. Sent after each catalog and whenever it changes. The others show locked. Protocol 4.
+     */
+    public static final class Owned implements Message {
+
+        public final boolean all;
+        public final List<String> ids;
+
+        public Owned(boolean all, List<String> ids) {
+            this.all = all;
+            this.ids = ids;
+        }
+
+        @Override
+        public void write(DataOutputStream out) throws IOException {
+            out.writeByte(OWNED);
+            out.writeBoolean(all);
+            out.writeInt(ids.size());
+            for (String id : ids) out.writeUTF(id);
         }
     }
 
@@ -323,6 +347,13 @@ public final class Wire {
                 return new Stop(in.readInt());
             case NOTICE:
                 return new Notice(in.readUTF(), in.readUTF());
+            case OWNED: {
+                boolean all = in.readBoolean();
+                int n = count(in.readInt(), 4096);
+                List<String> ids = new ArrayList<>(n);
+                for (int i = 0; i < n; i++) ids.add(in.readUTF());
+                return new Owned(all, ids);
+            }
             default:
                 throw new IOException("unknown message " + type);
         }

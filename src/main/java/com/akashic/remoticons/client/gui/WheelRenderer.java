@@ -161,6 +161,9 @@ public final class WheelRenderer {
             double sy = cy + WheelGeometry.slotY(i, SLOTS, rad);
             double scale = intro * (1 + 0.16 * lit) * fx.popScale(i);
             int tint = Draw.lerp(Ui.TEXT, Ui.TEXT_LIGHT, dropTarget >= 0 ? 0 : under);
+            // an emote the player no longer has (or not yet): faded, with a lock; using it says it is locked
+            boolean locked = !com.akashic.remoticons.client.engine.ClientEngine.INSTANCE.owns(e.id());
+            if (locked) tint = Draw.fade(tint, 0.45);
             GL11.glPushMatrix();
             GL11.glTranslated(sx, sy, 0);
             GL11.glScaled(scale, scale, 1);
@@ -174,7 +177,16 @@ public final class WheelRenderer {
             Draw.alpha = (float) (keep * Math.min(1, intro));
             EmoteIcons.draw(e, -icon / 2, -icon * 0.8, icon, tint);
             double chord = 2 * LABEL * r * Math.sin(Math.toRadians(STEP / 2)) * 0.95 / Math.max(1, scale);
-            Draw.centeredText(font, com.akashic.remoticons.client.Emotes.name(e), 0, icon * 0.3, chord, tint, false);
+            Draw.centeredHeading(
+                font,
+                1,
+                com.akashic.remoticons.client.Emotes.name(e),
+                0,
+                icon * 0.3,
+                chord,
+                tint,
+                false);
+            if (locked) Ui.lock(icon * 0.25, -icon * 0.95, icon * 0.42);
             Draw.alpha = keep;
             GL11.glPopMatrix();
         }
@@ -343,8 +355,13 @@ public final class WheelRenderer {
     }
 
     private static void drawPlayer(double cx, double cy, double c, EntityLivingBase player, int mouseX, int mouseY) {
-        int scale = (int) Math.max(8, c * 0.98);
-        int feetY = (int) (cy + c * 0.9);
+        drawPlayer(cx, (int) (cy + c * 0.9), (int) Math.max(8, c * 0.98), player, mouseX, mouseY);
+    }
+
+    /** The player standing with his feet at (cx, feetY), {@code scale} GUI units a block, looking at the mouse. */
+    public static void drawPlayer(double cx, int feetY, int scale, EntityLivingBase player, int mouseX, int mouseY) {
+        double c = scale / 0.98;
+        double cy = feetY - c * 0.9;
         GL11.glColor4f(1, 1, 1, 1);
         GL11.glEnable(GL11.GL_DEPTH_TEST);
         GuiInventory

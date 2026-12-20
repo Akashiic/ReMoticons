@@ -30,17 +30,17 @@ final class Hints {
             : text.substring(at + KEY_MARK.length())
                 .trim();
         String key = at < 0 ? null : GameSettings.getKeyDisplayString(keyCode);
-        int keyW = key == null ? 0 : Math.max(12, font.getStringWidth(key) + 6);
+        int keyW = key == null ? 0 : (int) Math.max(12, Draw.width(font, key) + 6);
         int gap = 4;
-        int w = 16 + font.getStringWidth(before);
-        if (key != null)
-            w += (before.isEmpty() ? 0 : gap) + keyW + (after.isEmpty() ? 0 : gap + font.getStringWidth(after));
+        int w = (int) Math.ceil(16 + Draw.width(font, before));
+        if (key != null) w += (before.isEmpty() ? 0 : gap) + keyW
+            + (after.isEmpty() ? 0 : (int) Math.ceil(gap + Draw.width(font, after)));
         int h = 16;
         double x0 = centered ? Math.round(x - w / 2.0) : right ? x - w : x;
         Ui.panel(Ui.HINT, 64, 24, 8, x0, y, w, h, Ui.GOLD, 0xE6202B55, 0xE6141C3A);
         double tx = x0 + 8;
         Draw.text(font, before, tx, y + 4, Ui.TEXT_LIGHT, false);
-        tx += font.getStringWidth(before);
+        tx += Draw.width(font, before);
         if (key != null) {
             if (!before.isEmpty()) tx += gap;
             Ui.panel(Ui.KEY, 24, 24, 6, tx, y + 2, keyW, 12, Ui.GOLD, Ui.NAVY_LIGHT, Ui.NAVY);

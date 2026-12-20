@@ -71,6 +71,17 @@ public final class Ui {
     public static final ResourceLocation BUTTON_DARK_HOVER = tex("editor/button_dark_hover.png");
     public static final ResourceLocation MOUSE = tex("editor/mouse.png");
     public static final ResourceLocation DROP_ARROW = tex("editor/drop_arrow.png");
+    public static final ResourceLocation TAB = tex("editor/tab.png");
+    public static final ResourceLocation TAB_ACTIVE = tex("editor/tab_active.png");
+    public static final ResourceLocation TAB_HOVER = tex("editor/tab_hover.png");
+    public static final ResourceLocation LOCK = tex("editor/lock.png");
+    public static final ResourceLocation UNLOCKED = tex("editor/unlocked.png");
+    public static final ResourceLocation PREVIEW = tex("editor/preview_panel.png");
+    public static final ResourceLocation PREVIEW_STAGE = tex("editor/preview_stage.png");
+    public static final ResourceLocation STATUS_LINE = tex("editor/status_line.png");
+    public static final ResourceLocation TILE_LOCKED = tex("editor/tile_locked.png");
+    public static final ResourceLocation SCROLL_TRACK = tex("editor/scroll_track.png");
+    public static final ResourceLocation SCROLL_THUMB = tex("editor/scroll_thumb.png");
 
     private static final Map<ResourceLocation, Boolean> PRESENT = new HashMap<>();
 
@@ -104,8 +115,25 @@ public final class Ui {
         @Override
         public void onResourceManagerReload(IResourceManager manager) {
             PRESENT.clear();
+            HdFont.reload();
         }
     };
+
+    /** A padlock {@code size} wide with its top-left at (x, y): the texture, or a gold one drawn in code. */
+    public static void lock(double x, double y, double size) {
+        if (has(LOCK)) {
+            Draw.texture(LOCK, x, y, size, size * 1.2);
+            return;
+        }
+        double w = size, cx = x + w / 2;
+        // shackle, then the body with a dark keyhole
+        Draw.ring(cx, y + w * 0.42, w * 0.22, w * 0.34, Draw.fade(GOLD_DARK, 1));
+        Draw.ring(cx, y + w * 0.42, w * 0.24, w * 0.32, GOLD);
+        Draw.rect(x + w * 0.06, y + w * 0.46, x + w * 0.94, y + w * 1.18, 0xFF7A5414);
+        Draw.rect(x + w * 0.12, y + w * 0.5, x + w * 0.88, y + w * 1.12, 0xFFFFD97A, GOLD);
+        Draw.disc(cx, y + w * 0.74, w * 0.1, NAVY);
+        Draw.rect(cx - w * 0.04, y + w * 0.74, cx + w * 0.04, y + w * 0.96, NAVY);
+    }
 
     /** A nine-slice texture if present; otherwise the drawn box. */
     public static void panel(ResourceLocation loc, int texW, int texH, int corner, double x, double y, double w,

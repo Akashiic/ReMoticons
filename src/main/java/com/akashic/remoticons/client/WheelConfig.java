@@ -16,6 +16,7 @@ public final class WheelConfig {
     private static WheelLayout wheel = WheelLayout.defaults();
     private static float soundVolume = 1F;
     private static boolean soundEnabled = true;
+    private static double wheelScale = 1.0;
     private static int ysmRouletteKey = Keyboard.KEY_TAB;
     private static boolean futuraRouletteMoved;
 
@@ -25,6 +26,16 @@ public final class WheelConfig {
         config = new Configuration(file);
         Property p = slots();
         wheel = WheelLayout.fromConfig(p.getStringList(), null);
+        wheelScale = config
+            .get(
+                "wheel",
+                "scale",
+                1.0,
+                "Size of the emote wheel (the one held on Z), 1 = the default. From 0.5 (half) to 1.35; about 1.33 is "
+                    + "the wheel's old, larger size. The wheel never grows past the screen. The editor is not changed.",
+                0.5,
+                1.35)
+            .getDouble();
         soundVolume = (float) config
             .get(
                 "sound",
@@ -88,6 +99,11 @@ public final class WheelConfig {
     /** A copy of the wheel, for the editor to change. */
     public static WheelLayout wheel() {
         return wheel.copy();
+    }
+
+    /** The emote wheel's size, 1 being the default. */
+    public static double wheelScale() {
+        return wheelScale;
     }
 
     /** Volume of the interface sounds, 0 to 1. */

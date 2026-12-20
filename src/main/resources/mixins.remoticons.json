@@ -8,6 +8,7 @@
   "mixins": [],
   "client": [
     "client.EntityMountedOffsetMixin",
+    "client.EntityRendererCameraMixin",
     "client.ModelBipedEmoteMixin"
   ],
   "server": []

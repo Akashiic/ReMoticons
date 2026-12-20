@@ -132,6 +132,19 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
 * **Protocolo:** o catálogo leva o `carry` (desde o protocolo 2), então cliente e servidor precisam ser atualizados
   juntos.
 
+## A câmera segue o corpo
+
+Quando o emote abaixa ou move o jogador (sentar, ajoelhar, deitar, se curvar), a câmera vai junto, em primeira e em
+terceira pessoa: os olhos ficam onde o emote põe a cabeça (`body/EyeShift`, `client/engine/EmoteCamera`, mixin
+`EntityRendererCameraMixin` no fim do `orientCamera`). Conta o `root` (posição e giro) e o osso `body`, que dobra na
+cintura e leva a cabeça (anatomia do YSM); o giro da própria cabeça não, para a câmera continuar olhando para onde o
+jogador olha. Entra e sai com a mesma transição do emote. Vale para o corpo vanilla e para o modelo 3D (a conta é a
+do esqueleto do emote, a mesma para os dois). O colo fica de fora: quem é carregado já tem a câmera no colo.
+
+Visto no cliente de desenvolvimento (2026-12-20, emote "sentar" com `root` y -11): de pé a mira fica no bloco à altura
+dos olhos (1,62); sentado ela desce para perto de 0,93, e em terceira pessoa a câmera gira em volta da cabeça abaixada.
+**No TEOF, a conferir** (outros mods que mexem na câmera).
+
 ## Os dois corpos
 
 * **R15 (modelo YSM, 3D Futura Engine):** os ossos vão direto para o modelo pelo `FuturaModels.setBonePose`, com os

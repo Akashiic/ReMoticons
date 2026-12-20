@@ -25,7 +25,7 @@ import java.util.List;
 public final class Wire {
 
     /** Raised when the two sides do not speak the same protocol; the server then sends nothing to that client. */
-    public static final int PROTOCOL = 5;
+    public static final int PROTOCOL = 6;
     /** The largest piece of a file in one {@link Blob}, before sealing. */
     public static final int BLOB_PIECE = 30_000;
     /** The largest file (an emote file or an icon) a client takes. */
@@ -51,12 +51,19 @@ public final class Wire {
         public final int roles;
         /** The second role rides the first ({@link EmoteDef#carry()}). Protocol 2. */
         public final boolean carry;
+        /** Its starter may pull others in with a click ({@link EmoteDef#forced()}). Protocol 6. */
+        public final boolean forced;
 
         public Entry(String id, String name, String file, String icon, int roles) {
-            this(id, name, file, icon, roles, false);
+            this(id, name, file, icon, roles, false, false);
         }
 
         public Entry(String id, String name, String file, String icon, int roles, boolean carry) {
+            this(id, name, file, icon, roles, carry, false);
+        }
+
+        public Entry(String id, String name, String file, String icon, int roles, boolean carry, boolean forced) {
+            this.forced = forced;
             this.id = id;
             this.name = name;
             this.file = file;
@@ -90,6 +97,7 @@ public final class Wire {
                 out.writeUTF(e.icon);
                 out.writeByte(e.roles);
                 out.writeBoolean(e.carry);
+                out.writeBoolean(e.forced);
             }
         }
     }
@@ -338,6 +346,7 @@ public final class Wire {
                             in.readUTF(),
                             in.readUTF(),
                             in.readByte(),
+                            in.readBoolean(),
                             in.readBoolean()));
                 }
                 return new Catalog(key, entries);

@@ -213,6 +213,29 @@ class EngineTest {
     }
 
     @Test
+    void forcarIsSaidInTheEmoteJson(@TempDir Path dir) throws IOException {
+        File root = dir.toFile();
+        write(root, "duplas/colo.animation.json", CARRY);
+        write(root, "duplas/carry.emote.json", "{\"name\": \"Contato\", \"forcar\": true}");
+        write(root, "duplas/dance.emote.json", "{\"name\": \"Dança\", \"forcar\": true}");
+        EmoteLibrary l = EmoteLibrary.scan(root);
+        assertTrue(l.get("carry").def.forced());
+        assertFalse(l.get("carry").def.carry());
+        assertFalse(l.get("dance").def.forced(), "one role cannot be forced");
+        assertTrue(
+            l.warnings()
+                .stream()
+                .anyMatch(s -> s.contains("dance: \"forcar\" needs")),
+            l.warnings()
+                .toString());
+        Wire.Catalog c = (Wire.Catalog) Wire
+            .decodeFromServer(Wire.encode(new Wire.Catalog(new byte[] { 5 }, l.catalog())));
+        assertTrue(c.entries.get(0).forced);
+        assertFalse(c.entries.get(0).carry);
+        assertFalse(c.entries.get(1).forced);
+    }
+
+    @Test
     void namesAndIconsBesideTheFileCount(@TempDir Path dir) throws IOException {
         File root = dir.toFile();
         // the file is named in Portuguese, the emote inside is "wave": the name and icon beside it still apply

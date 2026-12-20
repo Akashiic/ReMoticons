@@ -128,8 +128,8 @@ public final class LocalPlayer {
     }
 
     /**
-     * Waiting to carry someone, a click (either button) on a player asks to pick him up, and does nothing else: no
-     * blow, no use of the held item. Forge's bus.
+     * Waiting to carry someone (or in a forced interaction, {@link EmoteDef#forced()}), a click (either button) on a
+     * player asks to take him in, and does nothing else: no blow, no use of the held item. Forge's bus.
      */
     @SubscribeEvent
     public void onClick(MouseEvent event) {
@@ -139,7 +139,7 @@ public final class LocalPlayer {
         Playing p = mine();
         if (p == null || !p.waiting) return;
         EmoteDef def = ClientEngine.INSTANCE.def(p.emote);
-        if (def == null || !def.carry()
+        if (def == null || !def.grabbable()
             || !def.carrier()
                 .equals(p.role))
             return;

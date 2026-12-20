@@ -33,16 +33,18 @@ public final class EmoteDef {
     private final Map<String, Animation> roles;
     private final Animation waiting;
     private final boolean carry;
+    private final boolean forced;
 
     EmoteDef(String id, Map<String, Animation> roles, Animation waiting) {
-        this(id, Collections.unmodifiableMap(new LinkedHashMap<>(roles)), waiting, false);
+        this(id, Collections.unmodifiableMap(new LinkedHashMap<>(roles)), waiting, false, false);
     }
 
-    private EmoteDef(String id, Map<String, Animation> roles, Animation waiting, boolean carry) {
+    private EmoteDef(String id, Map<String, Animation> roles, Animation waiting, boolean carry, boolean forced) {
         this.id = id;
         this.roles = roles;
         this.waiting = waiting;
         this.carry = carry;
+        this.forced = forced;
     }
 
     /**
@@ -51,7 +53,32 @@ public final class EmoteDef {
      */
     public EmoteDef withCarry(boolean carry) {
         boolean c = carry && roles.size() == 2;
-        return c == this.carry ? this : new EmoteDef(id, roles, waiting, c);
+        return c == this.carry ? this : new EmoteDef(id, roles, waiting, c, forced);
+    }
+
+    /**
+     * This emote as one whose starter may pull others in ({@link #forced()}) or not. Only an interaction can be one;
+     * for
+     * a solo emote the flag is ignored.
+     */
+    public EmoteDef withForced(boolean forced) {
+        boolean f = forced && interaction();
+        return f == this.forced ? this : new EmoteDef(id, roles, waiting, carry, f);
+    }
+
+    /**
+     * {@code "forcar": true} in its {@code .emote.json}: whoever started this interaction may, while he waits, click
+     * another player to put him in the next free role, without that player holding the button, as the carrier of a
+     * carry may pick someone up ({@link #grabbable()}). Whoever may do it is the server's to decide (the same
+     * permission as a carry's).
+     */
+    public boolean forced() {
+        return forced;
+    }
+
+    /** Whether its starter may take another player in with a click: a carry, or a forced interaction. */
+    public boolean grabbable() {
+        return carry || forced;
     }
 
     /** Why {@code "carry": true} cannot apply to this emote, or null when it can. */

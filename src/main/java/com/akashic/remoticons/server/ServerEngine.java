@@ -400,11 +400,15 @@ public final class ServerEngine {
             }
             int target = ((Wire.Grab) m).entity;
             if (sessions.grab(actor(p), target, world, tick, effects)) {
-                effects.notice(target, "grabbed", p.getCommandSenderName());
+                Sessions.Session s = sessions.of(target);
+                boolean carry = s != null && s.emote.carry();
+                effects.notice(target, carry ? "grabbed" : "pulled", p.getCommandSenderName());
                 ReMoticons.LOG.info(
-                    "{} picked {} up (carry emote, by a click)",
+                    "{} {} {} ({}, by a click)",
                     p.getCommandSenderName(),
-                    player(target) == null ? target : player(target).getCommandSenderName());
+                    carry ? "picked up" : "pulled in",
+                    player(target) == null ? target : player(target).getCommandSenderName(),
+                    s == null ? "?" : s.emote.id());
             }
         }
     }

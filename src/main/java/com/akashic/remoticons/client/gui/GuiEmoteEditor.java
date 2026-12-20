@@ -223,6 +223,15 @@ public class GuiEmoteEditor extends GuiScreen {
             .hit(x - wheelX, y - wheelY, WheelRenderer.SLICE_INNER * wheelR, wheelR * 1.08, WheelLayout.SLOTS);
     }
 
+    /**
+     * The emote a slot shows: null when empty, and also when it holds an id this server does not have (kept for the
+     * servers that do, drawn empty): such a slot must not be dragged, cleared or hinted as if it showed something.
+     */
+    private String shownIn(int slot) {
+        String id = working.get(slot);
+        return id != null && EmoteRegistry.get(id) != null ? id : null;
+    }
+
     private static boolean in(int x, int y, double x0, double y0, double w, double h) {
         return x >= x0 && y >= y0 && x < x0 + w && y < y0 + h;
     }
@@ -254,7 +263,7 @@ public class GuiEmoteEditor extends GuiScreen {
 
         int over = tab == MINE ? slotAt(mouseX, mouseY) : WheelGeometry.NONE;
         int drop = dragging && over >= 0 ? over : -1;
-        int lightSlot = dragging ? -1 : over >= 0 && (working.get(over) != null || selectedId != null) ? over : -1;
+        int lightSlot = dragging ? -1 : over >= 0 && (shownIn(over) != null || selectedId != null) ? over : -1;
         fx.update(now, dt, over, drop >= 0 ? -1 : lightSlot);
         ui.update(dt);
 
@@ -629,6 +638,8 @@ public class GuiEmoteEditor extends GuiScreen {
     }
 
     private void grid(double now, double dt, int mouseX, int mouseY) {
+        // the list can shrink with the screen open (an emote locked again, a new catalog): keep the scroll inside it
+        clampScroll();
         List<Emote> list = shown();
         int cols = columnsShown(), rows = visibleRows();
         int left = gridLeft();
@@ -744,7 +755,7 @@ public class GuiEmoteEditor extends GuiScreen {
             Draw.line(px + 16.5, fy + 1, px + 16.5, fy + 5, 1, Ui.TEXT);
         }
         String hint = tab == ALL ? "remoticons.editor.hint_all"
-            : over >= 0 && working.get(over) != null && !dragging ? "remoticons.editor.hint_slot"
+            : over >= 0 && shownIn(over) != null && !dragging ? "remoticons.editor.hint_slot"
                 : selectedId != null ? "remoticons.editor.hint_selected" : "remoticons.editor.hint";
         Draw.text(font, I18n.format(hint), px + 28, fy + 3, Ui.TEXT, false);
         button(0, I18n.format("remoticons.editor.cancel"), cancelX, fy - 2, false, mouseX, mouseY, now, dt);
@@ -877,7 +888,7 @@ public class GuiEmoteEditor extends GuiScreen {
         }
         if (button == 1) {
             int s = slotAt(x, y);
-            if (s >= 0 && working.get(s) != null) {
+            if (s >= 0 && shownIn(s) != null) {
                 working.clear(s);
                 fx.poof(s);
                 Sfx.play(Sfx.EDITOR_REMOVE);
@@ -921,7 +932,7 @@ public class GuiEmoteEditor extends GuiScreen {
             int s = slotAt(x, y);
             if (s >= 0) {
                 pressedSlot = s;
-                pressedId = working.get(s);
+                pressedId = shownIn(s);
             } else {
                 selectedId = null;
                 return;
@@ -964,6 +975,8 @@ public class GuiEmoteEditor extends GuiScreen {
                 } else {
                     Sfx.play(Sfx.EDITOR_INVALID); // let go on the centre: the emote stays where it was
                 }
+            } else if (s >= 0 && !ClientEngine.INSTANCE.owns(pressedId)) {
+                Sfx.play(Sfx.EDITOR_INVALID); // locked while it was being dragged (an admin took it back)
             } else if (s >= 0) {
                 int was = working.indexOf(pressedId);
                 working.set(s, pressedId);
@@ -977,6 +990,9 @@ public class GuiEmoteEditor extends GuiScreen {
             // A click on a tile picks it; a click on the same tile again lets it go.
             selectedId = pressedId.equals(selectedId) ? null : pressedId;
             if (selectedId != null) Sfx.play(Sfx.EDITOR_PICKUP);
+        } else if (pressedSlot >= 0 && selectedId != null && !ClientEngine.INSTANCE.owns(selectedId)) {
+            Sfx.play(Sfx.EDITOR_INVALID); // locked since it was picked
+            selectedId = null;
         } else if (pressedSlot >= 0 && selectedId != null) {
             working.set(pressedSlot, selectedId);
             fx.pop(pressedSlot);

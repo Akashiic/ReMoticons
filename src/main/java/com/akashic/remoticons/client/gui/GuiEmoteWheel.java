@@ -14,6 +14,7 @@ import com.akashic.remoticons.client.FuturaBridge;
 import com.akashic.remoticons.client.KeyHandler;
 import com.akashic.remoticons.client.Sfx;
 import com.akashic.remoticons.client.WheelConfig;
+import com.akashic.remoticons.client.engine.ClientEngine;
 import com.akashic.remoticons.emote.Emote;
 import com.akashic.remoticons.emote.EmoteRegistry;
 import com.akashic.remoticons.wheel.WheelGeometry;
@@ -172,12 +173,17 @@ public class GuiEmoteWheel extends GuiScreen {
     private void release() {
         done = true;
         Emote e = emoteAt(hovered);
-        WheelAfterglow.start(layout, fx, e != null ? hovered : -1, width, height, radius());
+        // a locked slot is not "used": no granted-wish glow or sound, only the notice saying it is locked
+        boolean locked = e != null && !ClientEngine.INSTANCE.owns(e.id());
+        WheelAfterglow.start(layout, fx, e != null && !locked ? hovered : -1, width, height, radius());
         mc.displayGuiScreen(null);
         mc.setIngameFocus();
         // One sound for the way out: the wish granted, or the moon fading; never both.
         Sfx.stopHovers();
-        if (e != null) {
+        if (locked) {
+            Sfx.play(Sfx.EDITOR_INVALID);
+            Emotes.play(e);
+        } else if (e != null) {
             Sfx.play(Sfx.EMOTE_USE);
             Emotes.play(e);
         } else {

@@ -58,7 +58,7 @@ public final class ServerConfig {
             grab,
             "Who may pick another player up with a click while waiting in a carry emote, without that player holding "
                 + "the button: permission (operators and the remoticons.carregar.forcar permission), everyone, or "
-                + "nobody. The one picked up always gets down by sneaking.",
+                + "nobody. The one picked up always gets down with Shift+Z.",
             new String[] { "permission", "everyone", "nobody" });
         RULES.joinRange = c
             .get(

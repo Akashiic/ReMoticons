@@ -21,7 +21,7 @@ import java.util.Map;
  * leaving (stop, death, logout, another world) ends it for all; waiting too long ends it too.</li>
  * <li>A <b>carry</b> emote ({@link EmoteDef#carry()}) waits the same way, but whoever joins is put to ride the
  * starter, as with the mod Carry On: from then on nobody is held, the carrier walks where he likes with the other in
- * his arms. It ends when either leaves (the one carried by sneaking, which also dismounts him in vanilla), and the one
+ * his arms. It ends when either leaves (Shift+Z on the client, or the one carried no longer riding), and the one
  * carried is then put down in front of the carrier. The starter may also pick someone up himself
  * ({@link #grab}), when the server lets him.</li>
  * </ul>
@@ -272,7 +272,7 @@ public final class Sessions {
      * player holding the button. Whoever may do it is the caller's to decide (a permission). The same checks as
      * {@link #join} apply, seen from the one carried (free, close, not in an interaction of his own; a solo emote of
      * his
-     * ends), but the carrier is the one told why it failed. He gets down the usual way: sneaking.
+     * ends), but the carrier is the one told why it failed. He gets down the usual way: Shift+Z.
      *
      * @return whether {@code target} now rides the carrier
      */

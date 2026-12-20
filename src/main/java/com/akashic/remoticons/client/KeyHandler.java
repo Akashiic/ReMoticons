@@ -6,7 +6,9 @@ import net.minecraft.client.settings.KeyBinding;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
+import com.akashic.remoticons.client.engine.LocalPlayer;
 import com.akashic.remoticons.client.gui.GuiEmoteWheel;
+import com.akashic.remoticons.engine.LeaveKeys;
 
 import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -52,7 +54,11 @@ public final class KeyHandler {
         boolean down = isWheelKeyDown();
         boolean pressed = down && !wasDown;
         wasDown = down;
-        if (pressed && mc.currentScreen == null && mc.thePlayer != null && mc.inGameHasFocus) {
+        // With Shift down the key ends an emote instead (Shift+Z, LocalPlayer), so the wheel stays shut.
+        if (pressed && mc.currentScreen == null
+            && mc.thePlayer != null
+            && mc.inGameHasFocus
+            && LeaveKeys.opensWheel(LocalPlayer.down(mc.gameSettings.keyBindSneak))) {
             mc.displayGuiScreen(new GuiEmoteWheel());
         }
     }

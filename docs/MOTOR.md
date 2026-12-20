@@ -75,10 +75,11 @@ animation.remoticons.carry@wait      (opcional) o que quem começou faz enquanto
   **botão "Segure para entrar"** (tecla **G**, muda em Controles), que só aparece para quem **mira nele** de perto
   (até 4,5 blocos). Segurar o F por 1 segundo (tecla em Controles, "Segurar (emote em dupla)") pede para entrar; o servidor confere (distância, papel livre, espaço no
   lugar), encaixa o jogador e, quando todos os papéis estão ocupados, todos começam juntos.
-* Qualquer um sai com **Shift**, e a interação acaba para todos. Também acaba se alguém sair do servidor, morrer,
+* Qualquer um sai com **Shift+Z** (agachar e a tecla da roda juntos), e a interação acaba para todos. Shift sozinho não
+  encerra nada, e Z com Shift apertado não abre a roda. Também acaba se alguém sair do servidor, morrer,
   mudar de mundo, ou se ninguém entrar em 60 segundos (`waitSeconds`).
 * Enquanto está numa interação (ou esperando), o jogador não anda: as teclas de movimento ficam presas. Num emote solo,
-  andar, pular ou agachar para o emote.
+  andar, pular ou agachar para o emote (e Shift+Z também).
 
 ### Carregar no colo (`"carry": true`)
 
@@ -91,14 +92,15 @@ Um emote de dois papéis vira um **carregar**, como o player carry do Carry On, 
 * O primeiro papel carrega, o segundo é carregado. Quem entra (G) **monta** em quem começou, como num cavalo: o
   servidor faz o `mountEntity`, então a posição, a câmera e a sincronia com os outros jogadores são as do vanilla.
 * **Quem carrega anda, pula e corre** com o emote ligado (as teclas não ficam presas, ao contrário das outras
-  interações). Quem é carregado **desce com Shift**; quem carrega para o emote com Shift. Nos dois casos o carregado é
+  interações). Quem é carregado **desce com Shift+Z**; quem carrega para o emote com Shift+Z. Shift sozinho não faz o carregado
+  descer (o cliente segura o agachar dele, porque o vanilla desmonta quem agacha montado) e, em quem carrega, só agacha. Nos dois casos o carregado é
   posto no chão **à frente** de quem carregava, virado para ele (ou nos pés dele, se não houver espaço).
 * Acaba também se um dos dois morrer, sair, mudar de mundo, ou se o carregado deixar de estar montado.
 * Só pode carregar quem está livre (vivo, sem montar nada, sem dormir); quem entra para o emote solo que fazia.
 * **Pegar com um clique** (protocolo 5): enquanto espera no emote de carregar, quem começou pode clicar (botão
   esquerdo ou direito) em outro jogador perto, e ele vai para o colo sem segurar F. O clique não bate nem usa o item da
   mão. Valem as mesmas regras de quem entra (perto, livre, sem uma interação dele; um emote solo dele acaba), e quem foi
-  pego vê "Fulano pegou você no colo (agache para descer)" e desce com **Shift**, como sempre. Quem pode fazer isso é
+  pego vê "Fulano pegou você no colo (Shift+Z para descer)" e desce com **Shift+Z**, como sempre. Quem pode fazer isso é
   `grab` em `config/remoticons-server.cfg`, seção `interaction`: `permission` (o padrão: operadores e quem tiver a
   permissão `remoticons.carregar.forcar`, pelo LuckPerms por exemplo), `everyone` ou `nobody`. Cada vez que alguém é
   pego fica uma linha no log do servidor. **A conferir no jogo** (testado só nos testes de unidade).
@@ -242,7 +244,7 @@ modelo padrão do 3D Futura Engine (`builtin:default`), no Steve e na Alex do 3D
 
 Visto com **dois clientes de desenvolvimento** num mundo aberto em LAN (2026-12-19), o carregar no colo no corpo
 vanilla e no modelo padrão do 3D Futura Engine: a espera, o G de quem entra, a montaria, quem carrega andando com o
-emote, a câmera em primeira pessoa de quem é carregado, o Shift de quem é carregado (desce à frente) e o fim do emote
+emote, a câmera em primeira pessoa de quem é carregado, o Shift de quem é carregado (desce à frente; hoje é Shift+Z, ver abaixo) e o fim do emote
 de quem carregava. O Steve e a Alex do 3D Futura Engine no colo foram vistos no harness dele (sem flutuar).
 
 Visto com dois clientes de desenvolvimento em LAN (2026-12-19), no protocolo 3: os dois baixaram os arquivos e o
@@ -254,8 +256,11 @@ do proxy faz): o cliente refez a chave e baixou o catálogo de novo, e os dois j
 
 **A conferir no jogo:**
 
+* o **Shift+Z** (2026-12-20, trocou o Shift): quem é carregado segurando Shift não desce, Shift+Z desce os dois
+  lados, e o Z com Shift não abre a roda (testado só nos testes de unidade e no build);
+
 * atrás do Velocity de verdade: entrar, trocar de servidor e voltar;
-* dois jogadores de verdade num servidor dedicado (o pedido de entrar, o encaixe, a sincronia, o Shift), e o
+* dois jogadores de verdade num servidor dedicado (o pedido de entrar, o encaixe, a sincronia, o Shift+Z), e o
   carregar no TEOF (outros mods que mexem em montaria, como o próprio Carry On se houver);
 * o colo com modelos do 3D Futura Engine de tamanhos diferentes, e o Steve e a Alex carregados em jogo;
 * cliente sem o mod num servidor com ele, e o contrário (deveria entrar nos dois casos); cliente do protocolo 2 num

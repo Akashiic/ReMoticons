@@ -66,4 +66,4 @@ remoticons.notice.grab_busy=Esse jogador não pode ser pego agora
 remoticons.notice.grab_too_far=Chegue mais perto para pegar
 remoticons.notice.grab_full=Você já está carregando alguém
 remoticons.notice.grab_no_room=Não há espaço aqui
-remoticons.notice.grabbed=%s pegou você no colo (agache para descer)
+remoticons.notice.grabbed=%s pegou você no colo (Shift+Z para descer)

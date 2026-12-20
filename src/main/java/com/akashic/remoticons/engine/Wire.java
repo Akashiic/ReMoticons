@@ -19,8 +19,8 @@ import java.util.List;
  * protocol 4). Client to server: {@link Hello} (the client has ReMoticons and
  * sends its half of the key; until it says so the server sends it nothing), {@link Want} (files missing from its
  * cache), {@link Use}, {@link StopMine},
- * {@link Join} (holding the button over a player who waits in an interaction), {@link Grab} (the starter of a carry
- * emote, while he waits, clicking a player to pick him up).
+ * {@link Join} (holding the button over a player who waits in an interaction), {@link Grab} (the waiting starter
+ * clicking a player to fill the next role).
  */
 public final class Wire {
 
@@ -292,7 +292,7 @@ public final class Wire {
         }
     }
 
-    /** The starter of a carry emote, while he waits, clicks a player to pick him up without his holding the button. */
+    /** The waiting starter clicks a player to fill the next role without holding the button. */
     public static final class Grab implements Message {
 
         public final int entity;

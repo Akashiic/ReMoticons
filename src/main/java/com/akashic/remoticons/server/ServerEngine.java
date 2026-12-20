@@ -394,17 +394,37 @@ public final class ServerEngine {
             }
             sessions.join(actor(p), ((Wire.Join) m).entity, world, tick, effects);
         } else if (m instanceof Wire.Grab) {
-            if (!mayGrab(p)) {
+            Sessions.Session session = sessions.of(e);
+            if (session == null || !session.waiting()) return;
+            boolean carry = session.emote.carry();
+            if (carry && !mayGrab(p)) {
                 send(p, new Wire.Notice("grab_denied", ""));
                 return;
             }
             int target = ((Wire.Grab) m).entity;
-            if (sessions.grab(actor(p), target, world, tick, effects)) {
-                effects.notice(target, "grabbed", p.getCommandSenderName());
+            EntityPlayerMP other = player(target);
+            boolean operator = !carry && isOp(p);
+            if (!carry) {
+                if (!operator) {
+                    send(p, new Wire.Notice("grab_denied", ""));
+                    return;
+                }
+                if (other == null || !clients.containsKey(other.getUniqueID())) {
+                    send(p, new Wire.Notice("grab_gone", ""));
+                    return;
+                }
+                if (ServerConfig.joinNeedsUnlock && !mayUse(other, session.emote.id())) {
+                    send(p, new Wire.Notice("grab_locked", ""));
+                    return;
+                }
+            }
+            if (sessions.grab(actor(p), target, world, tick, effects, operator)) {
+                effects.notice(target, carry ? "grabbed" : "forced_join", p.getCommandSenderName());
                 ReMoticons.LOG.info(
-                    "{} picked {} up (carry emote, by a click)",
+                    "{} added {} to {} by click",
                     p.getCommandSenderName(),
-                    player(target) == null ? target : player(target).getCommandSenderName());
+                    other == null ? target : other.getCommandSenderName(),
+                    session.emote.id());
             }
         }
     }

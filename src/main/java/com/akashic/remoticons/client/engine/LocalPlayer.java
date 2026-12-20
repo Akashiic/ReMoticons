@@ -128,7 +128,7 @@ public final class LocalPlayer {
     }
 
     /**
-     * Waiting to carry someone, a click (either button) on a player asks to pick him up, and does nothing else: no
+     * While waiting, the starter can click either button on a player to request a join, and does nothing else: no
      * blow, no use of the held item. Forge's bus.
      */
     @SubscribeEvent
@@ -137,10 +137,10 @@ public final class LocalPlayer {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.currentScreen != null || mc.thePlayer == null) return;
         Playing p = mine();
-        if (p == null || !p.waiting) return;
+        if (p == null || !p.waiting || p.stopping()) return;
         EmoteDef def = ClientEngine.INSTANCE.def(p.emote);
-        if (def == null || !def.carry()
-            || !def.carrier()
+        if (def == null || !def.interaction()
+            || !def.starter()
                 .equals(p.role))
             return;
         MovingObjectPosition hit = mc.objectMouseOver;

@@ -75,6 +75,11 @@ animation.remoticons.carry@wait      (opcional) pose de quem começou enquanto e
   **botão "Segure para entrar"** (tecla **G**, muda em Controles), que só aparece para quem **mira nele** de perto
   (até 4,5 blocos). Segurar o F por 1 segundo (tecla em Controles, "Segurar (emote em dupla)") pede para entrar; o servidor confere (distância, papel livre, espaço no
   lugar), encaixa o jogador e, quando todos os papéis estão ocupados, todos começam juntos.
+* **Clique de OP** — Em uma interação comum, o operador que iniciou o emote pode clicar com o botão esquerdo
+  ou direito em outro jogador por perto para preencher a próxima vaga. O alvo precisa ter o mod e, se
+  `joinNeedsUnlock=true`, o emote desbloqueado. Repita para cada vaga. O servidor exige espaço e registra o clique.
+  A opção `grab` e a permissão `remoticons.carregar.forcar` continuam exclusivas do modo carregar.
+  Atualize o servidor e o cliente do operador para usar o clique. O protocolo continua na versão 5.
 * Qualquer um sai com **Shift+Z** (agachar e a tecla da roda juntos), e a interação acaba para todos. Shift sozinho não
   encerra nada, e Z com Shift apertado não abre a roda. Também acaba se alguém sair do servidor, morrer,
   mudar de mundo, ou se ninguém entrar em 60 segundos (`waitSeconds`).

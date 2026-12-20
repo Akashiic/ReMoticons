@@ -179,7 +179,7 @@ public final class ClientEngine {
     }
 
     /**
-     * Waiting in a carry emote, the local player clicked another player: the server decides whether he picks him up.
+     * The starter clicked another player. The server checks the permission for this interaction.
      */
     void grab(int entity) {
         if (serverHasEngine) send(new Wire.Grab(entity));

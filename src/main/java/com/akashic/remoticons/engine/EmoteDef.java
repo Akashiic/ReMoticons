@@ -65,9 +65,16 @@ public final class EmoteDef {
         return carry;
     }
 
+    /** The first role starts the interaction. */
+    public String starter() {
+        return roles.keySet()
+            .iterator()
+            .next();
+    }
+
     /** The one who carries, in a carry emote: the first role. */
     public String carrier() {
-        return roles().get(0);
+        return starter();
     }
 
     public String id() {

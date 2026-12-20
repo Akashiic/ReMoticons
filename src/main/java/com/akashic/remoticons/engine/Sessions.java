@@ -319,31 +319,29 @@ public final class Sessions {
     }
 
     /**
-     * The starter of a carry emote, still waiting, picks another player up himself (a click on him), without that
-     * player holding the button. Whoever may do it is the caller's to decide (a permission). The same checks as
-     * {@link #join} apply, seen from the one carried (free, close, not in an interaction of his own; a solo emote of
-     * his
-     * ends), but the carrier is the one told why it failed. He gets down the usual way: Shift+Z.
-     *
-     * @return whether {@code target} now rides the carrier
+     * The server checks carry permissions before calling. Only operators may fill ordinary interaction roles.
+     * Reuse join so placement, starting tick, room and distance checks are identical. Errors go to the starter.
      */
-    public boolean grab(Actor carrier, int target, World world, long now, Effects fx) {
-        Session s = byEntity.get(carrier.entity());
+    public boolean grab(Actor starter, int target, World world, long now, Effects fx, boolean operator) {
+        Session s = byEntity.get(starter.entity());
         if (s == null || !s.waiting
-            || !s.emote.carry()
-            || !Integer.valueOf(carrier.entity())
-                .equals(s.members.get(s.emote.carrier()))) {
-            fx.notice(carrier.entity(), "grab_not_waiting", "");
+            || !s.emote.starter()
+                .equals(s.roleOf(starter.entity()))) {
+            fx.notice(starter.entity(), "grab_not_waiting", "");
             return false;
         }
-        Actor t = target == carrier.entity() ? null : world.actor(target);
+        if (!s.emote.carry() && !operator) {
+            fx.notice(starter.entity(), "grab_denied", "");
+            return false;
+        }
+        Actor t = target == starter.entity() ? null : world.actor(target);
         if (t == null) {
-            fx.notice(carrier.entity(), "grab_gone", "");
+            fx.notice(starter.entity(), "grab_gone", "");
             return false;
         }
         Session theirs = byEntity.get(target);
         if (!t.free() || (theirs != null && theirs.emote.interaction())) {
-            fx.notice(carrier.entity(), "grab_busy", "");
+            fx.notice(starter.entity(), "grab_busy", "");
             return false;
         }
         Effects told = new Effects() {
@@ -355,8 +353,8 @@ public final class Sessions {
 
             @Override
             public void notice(int entity, String key, String arg) {
-                // what join would tell the one joining is the carrier's to know here
-                fx.notice(entity == target ? carrier.entity() : entity, entity == target ? "grab_" + key : key, arg);
+                // what join would tell the one joining is the starter's to know here
+                fx.notice(entity == target ? starter.entity() : entity, entity == target ? "grab_" + key : key, arg);
             }
 
             @Override
@@ -374,7 +372,7 @@ public final class Sessions {
                 return fx.bring(rider, host);
             }
         };
-        join(t, carrier.entity(), world, now, told);
+        join(t, starter.entity(), world, now, told);
         return byEntity.get(target) == s;
     }
 

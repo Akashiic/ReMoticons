@@ -16,6 +16,10 @@ public final class ServerConfig {
     public static String unlocksFile = "remoticons/desbloqueios.txt";
     /** Whoever joins someone's interaction emote must hold it too (by default only the one who starts it). */
     public static boolean joinNeedsUnlock = false;
+    /**
+     * Who may pick another player up with a click while waiting in a carry emote: "permission", "everyone", "nobody".
+     */
+    public static String grab = "permission";
     public static final Sessions.Rules RULES = new Sessions.Rules();
 
     private ServerConfig() {}
@@ -48,6 +52,14 @@ public final class ServerConfig {
             joinNeedsUnlock,
             "Whoever joins someone's interaction emote (holding the button) must have it unlocked too. false: only "
                 + "the one who starts it needs it.");
+        grab = c.getString(
+            "grab",
+            "interaction",
+            grab,
+            "Who may pick another player up with a click while waiting in a carry emote, without that player holding "
+                + "the button: permission (operators and the remoticons.carregar.forcar permission), everyone, or "
+                + "nobody. The one picked up always gets down by sneaking.",
+            new String[] { "permission", "everyone", "nobody" });
         RULES.joinRange = c
             .get(
                 "interaction",

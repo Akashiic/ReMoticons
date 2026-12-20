@@ -19,12 +19,13 @@ import java.util.List;
  * protocol 4). Client to server: {@link Hello} (the client has ReMoticons and
  * sends its half of the key; until it says so the server sends it nothing), {@link Want} (files missing from its
  * cache), {@link Use}, {@link StopMine},
- * {@link Join} (holding the button over a player who waits in an interaction).
+ * {@link Join} (holding the button over a player who waits in an interaction), {@link Grab} (the starter of a carry
+ * emote, while he waits, clicking a player to pick him up).
  */
 public final class Wire {
 
     /** Raised when the two sides do not speak the same protocol; the server then sends nothing to that client. */
-    public static final int PROTOCOL = 4;
+    public static final int PROTOCOL = 5;
     /** The largest piece of a file in one {@link Blob}, before sealing. */
     public static final int BLOB_PIECE = 30_000;
     /** The largest file (an emote file or an icon) a client takes. */
@@ -41,7 +42,7 @@ public final class Wire {
 
     public static final byte CATALOG = 1, BLOB = 2, PLAY = 3, STOP = 4, NOTICE = 5, OWNED = 6;
     // -- client to server --------------------------------------------------------------------------------------------
-    public static final byte HELLO = 1, WANT = 2, USE = 3, STOP_MINE = 4, JOIN = 5;
+    public static final byte HELLO = 1, WANT = 2, USE = 3, STOP_MINE = 4, JOIN = 5, GRAB = 6;
 
     /** One emote of the catalog. */
     public static final class Entry {
@@ -291,6 +292,22 @@ public final class Wire {
         }
     }
 
+    /** The starter of a carry emote, while he waits, clicks a player to pick him up without his holding the button. */
+    public static final class Grab implements Message {
+
+        public final int entity;
+
+        public Grab(int entity) {
+            this.entity = entity;
+        }
+
+        @Override
+        public void write(DataOutputStream out) throws IOException {
+            out.writeByte(GRAB);
+            out.writeInt(entity);
+        }
+    }
+
     public static byte[] encode(Message m) {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(b)) {
@@ -381,6 +398,8 @@ public final class Wire {
                 return new StopMine();
             case JOIN:
                 return new Join(in.readInt());
+            case GRAB:
+                return new Grab(in.readInt());
             default:
                 throw new IOException("unknown message " + type);
         }

@@ -294,6 +294,56 @@ class SessionsTest {
     }
 
     @Test
+    void theCarrierMayPickSomeoneUpWithAClick() {
+        EmoteDef colo = carry.withCarry(true);
+        // not waiting in a carry: nothing happens, he is told why
+        assertFalse(s.grab(a, 2, world, 0, fx));
+        assertTrue(notices.contains("1:grab_not_waiting"));
+        s.use(b, wave, 0, fx); // the other is in a solo emote: it ends, he is picked up anyway
+        s.use(a, colo, 1, fx);
+        // too far, then himself, then someone gone: the carrier is told, the other is not
+        assertFalse(s.grab(a, 3, world, 2, fx));
+        assertTrue(notices.contains("1:grab_too_far"));
+        assertFalse(notices.contains("3:too_far"));
+        assertFalse(s.grab(a, 1, world, 2, fx));
+        assertFalse(s.grab(a, 77, world, 2, fx));
+        assertTrue(notices.contains("1:grab_gone"));
+        assertTrue(s.grab(a, 2, world, 3, fx));
+        assertEquals(Arrays.asList("2>1"), mounts);
+        Sessions.Session w = s.of(1);
+        assertSame(w, s.of(2));
+        assertFalse(w.waiting());
+        // a second one cannot be picked up, and the carry ends as any carry: the one carried sneaks
+        c.x = 1;
+        c.z = 1;
+        assertFalse(s.grab(a, 3, world, 4, fx));
+        assertTrue(notices.contains("1:grab_not_waiting"));
+        b.vehicle = -1;
+        s.tick(5, world, fx);
+        assertNull(s.of(1));
+        assertEquals(Arrays.asList("2>1", "2<1"), mounts);
+    }
+
+    @Test
+    void nobodyIsPickedUpOutOfHisOwnInteractionOrARide() {
+        EmoteDef colo = carry.withCarry(true);
+        s.use(a, colo, 0, fx);
+        s.use(b, carry, 0, fx); // b waits in an interaction of his own
+        assertFalse(s.grab(a, 2, world, 1, fx));
+        assertTrue(notices.contains("1:grab_busy"));
+        s.stop(2, fx);
+        b.vehicle = 99;
+        assertFalse(s.grab(a, 2, world, 2, fx));
+        assertTrue(mounts.isEmpty());
+        // only the carrier picks up: one who started a plain interaction cannot
+        s.stop(1, fx);
+        b.vehicle = -1;
+        s.use(a, carry, 100, fx);
+        assertFalse(s.grab(a, 2, world, 101, fx));
+        assertTrue(mounts.isEmpty());
+    }
+
+    @Test
     void waitingTooLongEnds() {
         s.use(a, carry, 0, fx);
         s.tick(60 * 20, world, fx);

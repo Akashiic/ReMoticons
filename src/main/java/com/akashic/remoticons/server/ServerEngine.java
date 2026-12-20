@@ -313,6 +313,19 @@ public final class ServerEngine {
                 return;
             }
             sessions.join(actor(p), ((Wire.Join) m).entity, world, tick, effects);
+        } else if (m instanceof Wire.Grab) {
+            if (!mayGrab(p)) {
+                send(p, new Wire.Notice("grab_denied", ""));
+                return;
+            }
+            int target = ((Wire.Grab) m).entity;
+            if (sessions.grab(actor(p), target, world, tick, effects)) {
+                effects.notice(target, "grabbed", p.getCommandSenderName());
+                ReMoticons.LOG.info(
+                    "{} picked {} up (carry emote, by a click)",
+                    p.getCommandSenderName(),
+                    player(target) == null ? target : player(target).getCommandSenderName());
+            }
         }
     }
 
@@ -381,6 +394,13 @@ public final class ServerEngine {
     }
 
     /** Whether the player may start this emote. */
+    /** Whether he may pick another player up with a click ({@link ServerConfig#grab}). */
+    boolean mayGrab(EntityPlayerMP p) {
+        if ("everyone".equals(ServerConfig.grab)) return true;
+        if (!"permission".equals(ServerConfig.grab)) return false;
+        return isOp(p) || BukkitPerms.has(p.getUniqueID(), "remoticons.carregar.forcar");
+    }
+
     boolean mayUse(EntityPlayerMP p, String emote) {
         Unlocks u = unlocks.get();
         return hasAll(p, u) || holds(p, u, emote);
